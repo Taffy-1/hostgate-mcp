@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Install full development environment
+        run: uv sync --all-extras
+      - name: Compile
+        run: .venv\Scripts\python.exe -m compileall -q core tools control_center auth
+      - name: Test
+        run: .venv\Scripts\python.exe -m pytest -q

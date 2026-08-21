@@ -1,0 +1,7 @@
+version = 1
+
+[permissions]
+read_roots = []
+write_roots = []
+denied_paths = []
+reject_symlink_writes = true

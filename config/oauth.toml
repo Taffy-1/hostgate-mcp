@@ -1,0 +1,11 @@
+version = 1
+
+[oauth]
+public_base_url = "http://127.0.0.1:8000"
+issuer_url = "http://127.0.0.1:8000"
+resource_url = "http://127.0.0.1:8000/mcp"
+scopes = ["local_file.read"]
+access_token_ttl_seconds = 3600
+authorization_code_ttl_seconds = 300
+refresh_token_ttl_seconds = 2592000
+allow_dynamic_client_registration = true

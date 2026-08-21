@@ -1,0 +1,5 @@
+version = 1
+
+[execution]
+# Minimal safe starter policy. Add trusted CLI tools from the Control Center.
+allowed_executables = ["where"]
