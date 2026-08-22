@@ -6,7 +6,7 @@ from datetime import datetime
 
 
 def _trace(stage: str) -> None:
-    target = os.environ.get("HOSTGATE_MCP_SMOKE_TRACE")
+    target = os.environ.get("LOCAL_MCP_SMOKE_TRACE")
     if not target:
         return
     try:
@@ -43,6 +43,7 @@ from control_center.i18n import (
     tr,
     translate_widget_tree,
 )
+from control_center.pages.agent_tasks_page import AgentTasksPage
 from control_center.pages.audit_page import AuditPage
 from control_center.pages.execution_page import ExecutionPage
 from control_center.pages.diagnostics_page import DiagnosticsPage
@@ -60,7 +61,7 @@ class MainWindow(QMainWindow):
         _trace("backend_ready")
         self.app_icon = create_app_icon()
         self.setWindowIcon(self.app_icon)
-        self.setWindowTitle("HostGate MCP Control Center")
+        self.setWindowTitle("Local File MCP Control Center")
         self.resize(1120, 760)
         self.setMinimumSize(QSize(900, 620))
 
@@ -73,6 +74,8 @@ class MainWindow(QMainWindow):
         _trace("before_service")
         service_page = ServicePage(self.backend)
         _trace("after_service")
+        agent_tasks_page = AgentTasksPage(self.backend)
+        _trace("after_agent_tasks")
         permissions_page = PermissionsPage(self.backend)
         _trace("after_permissions")
         execution_page = ExecutionPage(self.backend)
@@ -85,6 +88,7 @@ class MainWindow(QMainWindow):
         _trace("after_audit")
         self.pages = [
             ("nav.service", service_page),
+            ("nav.agent_tasks", agent_tasks_page),
             ("nav.permissions", permissions_page),
             ("nav.execution", execution_page),
             ("nav.policy", policy_page),
@@ -97,7 +101,7 @@ class MainWindow(QMainWindow):
             self.navigation.addItem(item)
             self.stack.addWidget(page)
 
-        brand = QLabel("HostGate MCP")
+        brand = QLabel("Local File MCP")
         brand.setObjectName("brandLabel")
         version = QLabel(f"Control Center {__version__}")
         version.setObjectName("versionLabel")

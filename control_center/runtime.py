@@ -31,7 +31,7 @@ def resolve_project_root(explicit: str | Path | None = None) -> Path | None:
 def remember_project_root(path: str | Path) -> Path:
     root = Path(path).expanduser().resolve()
     if not is_project_root(root):
-        raise ValueError(f"Not a HostGate MCP project root: {root}")
+        raise ValueError(f"Not a Local File MCP project root: {root}")
     update_preference("project_root", str(root))
     return root
 
@@ -53,7 +53,7 @@ def _candidate_roots(explicit: str | Path | None) -> Iterable[Path]:
         yield path
 
     yield from emit(explicit)
-    yield from emit(os.environ.get("HOSTGATE_MCP_PROJECT_ROOT"))
+    yield from emit(os.environ.get("LOCAL_MCP_PROJECT_ROOT"))
     yield from emit(load_preferences().get("project_root"))
 
     anchors: list[Path] = [Path.cwd()]

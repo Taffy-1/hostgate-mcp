@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 4, 0, 1),
-    prodvers=(1, 4, 0, 1),
+    filevers=(1, 5, 0, 0),
+    prodvers=(1, 5, 0, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -14,13 +14,13 @@ VSVersionInfo(
       StringTable(
         '040904B0',
         [
-          StringStruct('CompanyName', 'HostGate MCP'),
-          StringStruct('FileDescription', 'HostGate MCP Control Center'),
-          StringStruct('FileVersion', '1.4.0rc1'),
-          StringStruct('InternalName', 'HostGateMCPControlCenter'),
-          StringStruct('OriginalFilename', 'HostGateMCPControlCenter.exe'),
-          StringStruct('ProductName', 'HostGate MCP Control Center'),
-          StringStruct('ProductVersion', '1.4.0rc1')
+          StringStruct('CompanyName', 'Local File MCP'),
+          StringStruct('FileDescription', 'Local File MCP Control Center'),
+          StringStruct('FileVersion', '1.5.0'),
+          StringStruct('InternalName', 'LocalFileMCPControlCenter'),
+          StringStruct('OriginalFilename', 'LocalFileMCPControlCenter.exe'),
+          StringStruct('ProductName', 'Local File MCP Control Center'),
+          StringStruct('ProductVersion', '1.5.0')
         ]
       )
     ]),

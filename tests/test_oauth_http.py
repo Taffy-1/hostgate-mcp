@@ -338,7 +338,7 @@ async def authorize_and_approve(
         == 200
     )
     assert (
-        "HostGate MCP authorization"
+        "Local File MCP authorization"
         in consent_page.text
     )
 

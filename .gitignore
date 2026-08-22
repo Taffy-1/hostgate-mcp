@@ -28,6 +28,13 @@ config/secrets.toml
 
 
 # ------------------------------------------------------------
+# Local runtime/control-plane configuration
+# ------------------------------------------------------------
+
+config/agent_runtime.toml
+config/verification.toml
+
+# ------------------------------------------------------------
 # Runtime OAuth state
 # ------------------------------------------------------------
 
@@ -48,3 +55,5 @@ data/control_center/
 # PyInstaller build output
 /build/
 /dist/
+# Agent Runtime canonical task state
+data/agent_runtime/

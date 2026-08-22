@@ -272,7 +272,7 @@ def _error_page(
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <title>HostGate MCP</title>
+    <title>Local File MCP</title>
 </head>
 <body>
     <h2>Authorization failed</h2>
@@ -433,7 +433,7 @@ def register_consent_routes(
         name="viewport"
         content="width=device-width, initial-scale=1"
     >
-    <title>Authorize HostGate MCP</title>
+    <title>Authorize Local File MCP</title>
 
     <style>
         body {{
@@ -477,7 +477,7 @@ def register_consent_routes(
 
 <div class="box">
 
-<h2>HostGate MCP authorization</h2>
+<h2>Local File MCP authorization</h2>
 
 <p>
     <strong>Client:</strong>

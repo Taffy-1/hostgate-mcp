@@ -1,0 +1,4 @@
+version = 1
+
+[agent_runtime]
+workspace_root = 'D:/MCP_AGENT_WORKSPACES'

@@ -33,7 +33,7 @@ def create_mcp(
     )
 
     server = MCPServer(
-        "HostGate MCP",
+        "Local File System",
         auth=auth,
         auth_server_provider=(
             auth_server_provider

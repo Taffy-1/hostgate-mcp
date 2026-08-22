@@ -8,7 +8,7 @@ from datetime import datetime
 
 
 def _trace(stage: str) -> None:
-    target = os.environ.get("HOSTGATE_MCP_SMOKE_TRACE")
+    target = os.environ.get("LOCAL_MCP_SMOKE_TRACE")
     if not target:
         return
     try:
@@ -34,7 +34,7 @@ from control_center.runtime import (
 
 
 def _parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="HostGate MCP Control Center")
+    parser = argparse.ArgumentParser(description="Local File MCP Control Center")
     parser.add_argument("--project-root", default=None)
     parser.add_argument("--smoke-test", action="store_true")
     return parser.parse_args(argv)
@@ -64,8 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     _trace("args_parsed")
     app = QApplication.instance() or QApplication([sys.argv[0]])
     _trace("qapplication_ready")
-    app.setApplicationName("HostGate MCP Control Center")
-    app.setOrganizationName("HostGate MCP")
+    app.setApplicationName("Local File MCP Control Center")
+    app.setOrganizationName("Local File MCP")
     app.setWindowIcon(create_app_icon())
 
     project_root = resolve_project_root(args.project_root)
@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
         _trace("after_process_events")
         language = current_language()
         _trace(f"smoke_language:{language}")
-        expected_language = os.environ.get("HOSTGATE_MCP_EXPECT_LANGUAGE")
+        expected_language = os.environ.get("LOCAL_MCP_EXPECT_LANGUAGE")
         valid = (
             window.stack.count() == 6
             and window.backend.project_root == project_root

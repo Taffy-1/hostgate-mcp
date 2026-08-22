@@ -6,9 +6,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $PythonExe = Join-Path $ProjectRoot '.venv\Scripts\python.exe'
-$SpecName = if ($OneFile) { 'packaging\hostgate_control_center_onefile.spec' } else { 'packaging\hostgate_control_center.spec' }
+$SpecName = if ($OneFile) { 'packaging\control_center_onefile.spec' } else { 'packaging\control_center.spec' }
 $SpecFile = Join-Path $ProjectRoot $SpecName
-$IconFile = Join-Path $ProjectRoot 'packaging\hostgate.ico'
+$IconFile = Join-Path $ProjectRoot 'packaging\control_center.ico'
 $BuildDir = Join-Path $ProjectRoot 'build'
 $DistDir = Join-Path $ProjectRoot 'dist'
 
@@ -32,9 +32,9 @@ if ($CleanOnly) {
 }
 
 $TargetPath = if ($OneFile) {
-    Join-Path $DistDir 'HostGateMCPControlCenter-OneFile.exe'
+    Join-Path $DistDir 'LocalFileMCPControlCenter-OneFile.exe'
 } else {
-    Join-Path $DistDir 'HostGateMCPControlCenter'
+    Join-Path $DistDir 'LocalFileMCPControlCenter'
 }
 if (Test-Path -LiteralPath $TargetPath) {
     Remove-Item -LiteralPath $TargetPath -Recurse -Force
@@ -56,9 +56,9 @@ try {
 }
 
 $Exe = if ($OneFile) {
-    Join-Path $DistDir 'HostGateMCPControlCenter-OneFile.exe'
+    Join-Path $DistDir 'LocalFileMCPControlCenter-OneFile.exe'
 } else {
-    Join-Path $DistDir 'HostGateMCPControlCenter\HostGateMCPControlCenter.exe'
+    Join-Path $DistDir 'LocalFileMCPControlCenter\LocalFileMCPControlCenter.exe'
 }
 if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) {
     throw "Expected Control Center executable was not produced: $Exe"

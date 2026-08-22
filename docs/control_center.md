@@ -1,16 +1,25 @@
 # Control Center
 
-候选版本：**V1.4.0rc1**。
+当前项目版本：**V1.5.0**。Control Center 能力基线来自 V1.4，并随 V1.5.0 一同冻结。
 
-V1.4 将 V1.3 的 RWX capability layer 提升为 Windows 可视化 control plane；Skeleton / Transaction / Policy / Diagnostics / Localization / Distribution 六个阶段均已完成，当前进入 RC 验收。
+V1.4 将 V1.3 的 RWX capability layer 提升为 Windows 可视化 control plane；Skeleton / Transaction / Policy / Diagnostics / Localization / Distribution 六个阶段均已完成。
 
 ## 当前页面
 
+V1.6 development 在 V1.5.0 Control Center 基线上新增 **Agent Tasks** 页面；既有 Service / Permissions / Execution / Policy / Diagnostics / Audit 页面保持原语义。
+
 ### Service
-- 读取 `HostGate MCP HTTP Server` Scheduled Task 状态。
+- 读取 `Local File MCP HTTP Server` Scheduled Task 状态。
 - 显示本地 HTTP server PID、启动时间、命令行与健康状态。
 - Start / Stop / Restart 为真实操作。
-- Stop 只回收 8000 端口上、命令行匹配当前 `server_http.py` 的 HostGate MCP listener。
+- Stop 只回收 8000 端口上、命令行匹配当前 `server_http.py` 的 Local File MCP listener。
+
+### Agent Tasks
+- 读取 `data/agent_runtime/agent_runtime.db` 中的 persistent Agent Task，并通过既有 `AgentProtocol` 投影 lifecycle、当前 Step、Workspace 状态与 canonical cleanup gate。
+- “项目名称”是 Control Center 根据 immutable Task objective 和 Plan/Step 标题派生的**显示元数据**；不写回 Agent Runtime，不增加数据库列、schema migration 或 MCP Tool。
+- Workspace cleanup 按钮只有在 canonical `next_actions` 已广告 `agent_workspace_cleanup` 时才启用，并要求用户再次确认。
+- Cleanup 只委托既有 fail-closed `AgentProtocol.workspace_cleanup()` / `GitWorktreeProvider.cleanup()`；GUI 不执行 raw filesystem delete、raw Git remove 或 force discard。
+- dirty、非终态或其他不安全 Workspace 会由既有 Protocol 拒绝并保留，GUI 显示失败原因后重新刷新 canonical state。
 
 ### Permissions
 - 读取 `config/permissions.toml`。
@@ -88,13 +97,13 @@ audit failure
 ## 启动
 
 ```powershell
-C:\path\to\hostgate-mcp\scripts\start_control_center.ps1
+D:\MCP\scripts\start_control_center.ps1
 ```
 
 或：
 
 ```powershell
-cd C:\path\to\hostgate-mcp
+cd D:\MCP
 .venv\Scripts\python.exe -m control_center.app
 ```
 
@@ -105,10 +114,12 @@ control_center/
   app.py
   main_window.py
   backend.py
+  agent_management.py
   config_dialog.py
   config_transactions.py
   pages/
     service_page.py
+    agent_tasks_page.py
     permissions_page.py
     execution_page.py
     policy_page.py
@@ -136,29 +147,29 @@ Qt 页面只负责交互。candidate rendering、validation、atomic commit、ro
 - Final full pytest：`488 passed, 6 skipped`。
 - Qt offscreen MainWindow：6 pages PASS；双语切换保持 pending state，应用图标可正常渲染。
 - production diagnostics snapshot：6/6 checks PASS；Scheduled Task Running，listener healthy。
-- onedir / onefile RC EXE：均从 `C:\Temp\hostgate-test` 外部 cwd 启动，持久化 `zh-CN + C:\path\to\hostgate-mcp` 解析成功，`smoke_return=0`。
+- onedir / onefile RC EXE：均从 `D:\MCP_WRITE_TEST` 外部 cwd 启动，持久化 `zh-CN + D:\MCP` 解析成功，`smoke_return=0`。
 - Windows FileVersion / ProductVersion：两种构建均为 `1.4.0rc1`；EXE associated icon 可正常提取。
 
 ## Localization & Distribution
 
 - UI 文案已抽离为 i18n keys，支持 `zh-CN` / `en-US` 即时切换；切换不触发 backend refresh，也不会丢失 pending config state。
-- 语言和最近项目根目录保存在 `%LOCALAPPDATA%\HostGateMCP\control_center.json`；可用 `HOSTGATE_MCP_CONTROL_CENTER_SETTINGS` 覆盖测试位置。
+- 语言和最近项目根目录保存在 `%LOCALAPPDATA%\LocalFileMCP\control_center.json`；可用 `LOCAL_MCP_CONTROL_CENTER_SETTINGS` 覆盖测试位置。
 - 路径、命令、TOML key、真实错误原因等技术标识保持原文。
-- EXE 项目根目录按 `--project-root` → `HOSTGATE_MCP_PROJECT_ROOT` → 已保存偏好 → cwd / EXE 向上搜索解析；全部失败才打开目录选择器。
+- EXE 项目根目录按 `--project-root` → `LOCAL_MCP_PROJECT_ROOT` → 已保存偏好 → cwd / EXE 向上搜索解析；全部失败才打开目录选择器。
 - 窗口、系统托盘和 Windows EXE 使用统一程序图标；托盘提供“显示控制中心 / 退出”。
-- 侧栏品牌、版本与语言标签使用透明背景；`Control Center 1.4.0rc1` 直接以白色文字融入深色侧栏。
+- 侧栏品牌、版本与语言标签使用透明背景；当前源码显示 `Control Center 1.5.0`。
 - PyInstaller `onedir` 为推荐日常构建；`onefile` 为便携构建，不包含 `secrets.toml`、OAuth DB 或用户配置。
 
 构建 onedir：
 
 ```powershell
-C:\path\to\hostgate-mcp\scripts\build_control_center.ps1
+D:\MCP\scripts\build_control_center.ps1
 ```
 
 构建 onefile：
 
 ```powershell
-C:\path\to\hostgate-mcp\scripts\build_control_center.ps1 -OneFile
+D:\MCP\scripts\build_control_center.ps1 -OneFile
 ```
 
-RC 实测：onedir 约 118.34 MiB，外部 cwd smoke 约 6.4 s；onefile 约 46.92 MiB，外部 cwd smoke 约 10.8 s。两者均验证持久化 `zh-CN` 与 `C:\path\to\hostgate-mcp` 项目根目录。
+RC 实测：onedir 约 118.34 MiB，外部 cwd smoke 约 6.4 s；onefile 约 46.92 MiB，外部 cwd smoke 约 10.8 s。两者均验证持久化 `zh-CN` 与 `D:\MCP` 项目根目录。

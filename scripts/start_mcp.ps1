@@ -1,6 +1,6 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string]$TunnelName = "hostgate-mcp",
+    [string]$TunnelName = "local-file-mcp",
     [ValidateSet("auto", "http2", "quic")]
     [string]$TunnelProtocol = "http2",
     [string]$CloudflaredPath = "C:\Cloudflared\bin\cloudflared.exe",
@@ -122,10 +122,10 @@ function Rotate-LogFile {
 
 function Enter-SupervisorLock {
     $CreatedNew = $false
-    $script:SupervisorMutex = [System.Threading.Mutex]::new($true, "Local\HostGateMCP.V1.Supervisor", [ref]$CreatedNew)
+    $script:SupervisorMutex = [System.Threading.Mutex]::new($true, "Local\LocalFileMCP.V1.Supervisor", [ref]$CreatedNew)
 
     if (-not $CreatedNew) {
-        Write-Log -Level "INFO" -Message "Another HostGate MCP supervisor is already running. Exiting."
+        Write-Log -Level "INFO" -Message "Another Local File MCP supervisor is already running. Exiting."
         return $false
     }
 
@@ -253,7 +253,7 @@ function Get-CloudflaredService {
 }
 
 function Initialize-Configuration {
-    Write-Log -Level "INFO" -Message "Validating HostGate MCP project."
+    Write-Log -Level "INFO" -Message "Validating Local File MCP project."
 
     Assert-FileExists -Path $PythonExe -Description "Python virtual environment"
     Assert-FileExists -Path $ServerScript -Description "HTTP MCP server"
@@ -326,33 +326,50 @@ function Initialize-Configuration {
 }
 
 function Stop-ExistingLocalServerForRestart {
+    $ProbeTimer = [Diagnostics.Stopwatch]::StartNew()
     $Listener = Get-PortListener -Port $ServerPort
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: restart.Get-PortListener={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
 
     if ($null -eq $Listener) {
         return
     }
 
-    if (-not (Test-LocalMcp)) {
-        throw "TCP port $ServerPort is occupied by PID $($Listener.OwningProcess), but it is not HostGate MCP."
+    $ProbeTimer.Restart()
+    $IsLocalMcp = Test-LocalMcp
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: restart.Test-LocalMcp={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
+
+    if (-not $IsLocalMcp) {
+        throw "TCP port $ServerPort is occupied by PID $($Listener.OwningProcess), but it is not Local File MCP."
     }
 
     $ListenerPid = [int]$Listener.OwningProcess
+    $ProbeTimer.Restart()
     $Process = Get-CimInstance Win32_Process -Filter "ProcessId = $ListenerPid" -ErrorAction SilentlyContinue
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: restart.Get-CimInstance={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
 
     if ($null -eq $Process) {
-        throw "Unable to inspect existing HostGate MCP listener PID $ListenerPid."
+        throw "Unable to inspect existing Local File MCP listener PID $ListenerPid."
     }
 
     $CommandLine = [string]$Process.CommandLine
 
     if ([string]::IsNullOrWhiteSpace($CommandLine) -or $CommandLine -notlike "*$ServerScript*") {
-        throw "TCP port $ServerPort is serving HostGate MCP, but PID $ListenerPid does not match the configured server script."
+        throw "TCP port $ServerPort is serving Local File MCP, but PID $ListenerPid does not match the configured server script."
     }
 
     Write-Log -Level "INFO" -Message "Recycling existing MCP HTTP server PID $ListenerPid before supervisor startup."
+    $ProbeTimer.Restart()
     Stop-Process -Id $ListenerPid -Force -ErrorAction Stop
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: restart.Stop-Process={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
 
+    $ProbeTimer.Restart()
     $Stopped = Wait-Until -Condition { $null -eq (Get-PortListener -Port $ServerPort) } -TimeoutSeconds 10 -IntervalMilliseconds 250
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: restart.Wait-Port-Release={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
 
     if (-not $Stopped) {
         throw "Existing MCP HTTP server PID $ListenerPid did not release TCP port $ServerPort."
@@ -362,14 +379,27 @@ function Stop-ExistingLocalServerForRestart {
 }
 
 function Start-LocalServerProcess {
+    $ProbeTimer = [Diagnostics.Stopwatch]::StartNew()
     $Listener = Get-PortListener -Port $ServerPort
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: start.Get-PortListener={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
 
-    if ($null -ne $Listener -and -not (Test-LocalMcp)) {
-        throw "TCP port $ServerPort is occupied by PID $($Listener.OwningProcess), but it is not HostGate MCP."
+    if ($null -ne $Listener) {
+        $ProbeTimer.Restart()
+        $IsLocalMcp = Test-LocalMcp
+        $ProbeTimer.Stop()
+        Write-Log -Level "INFO" -Message ("Startup timing detail: start.Test-LocalMcp={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
+
+        if (-not $IsLocalMcp) {
+            throw "TCP port $ServerPort is occupied by PID $($Listener.OwningProcess), but it is not Local File MCP."
+        }
     }
 
+    $ProbeTimer.Restart()
     Rotate-LogFile -Path $ServerStdoutLog
     Rotate-LogFile -Path $ServerStderrLog
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: start.Rotate-Logs={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
 
     $WindowStyle = "Hidden"
 
@@ -378,13 +408,21 @@ function Start-LocalServerProcess {
     }
 
     $Arguments = @("-u", $ServerScript)
+    $ProbeTimer.Restart()
     $script:ServerProcess = Start-Process -FilePath $PythonExe -ArgumentList $Arguments -WorkingDirectory $ProjectRoot -WindowStyle $WindowStyle -RedirectStandardOutput $ServerStdoutLog -RedirectStandardError $ServerStderrLog -PassThru
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: start.Start-Process={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
 
     Write-Log -Level "INFO" -Message "Started MCP HTTP server. PID: $($script:ServerProcess.Id)"
 }
 
 function Ensure-LocalServer {
-    if (Test-LocalMcp) {
+    $ProbeTimer = [Diagnostics.Stopwatch]::StartNew()
+    $InitiallyHealthy = Test-LocalMcp
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: ensure.Initial-Test-LocalMcp={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
+
+    if ($InitiallyHealthy) {
         return $true
     }
 
@@ -402,10 +440,16 @@ function Ensure-LocalServer {
     }
 
     if (-not (Test-ProcessAlive -Process $script:ServerProcess)) {
+        $ProbeTimer.Restart()
         Start-LocalServerProcess
+        $ProbeTimer.Stop()
+        Write-Log -Level "INFO" -Message ("Startup timing detail: ensure.Start-LocalServerProcess={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
     }
 
+    $ProbeTimer.Restart()
     $Ready = Wait-Until -Condition { Test-LocalMcp } -TimeoutSeconds $ServerStartupTimeoutSeconds -IntervalMilliseconds 500
+    $ProbeTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing detail: ensure.Wait-Local-Health={0} ms" -f $ProbeTimer.ElapsedMilliseconds)
 
     if ($Ready) {
         Write-Log -Level "OK" -Message "Local MCP endpoint is ready."
@@ -627,16 +671,22 @@ try {
     }
 
     Write-Log -Level "INFO" -Message "============================================"
-    Write-Log -Level "INFO" -Message "HostGate MCP V1 unified startup beginning."
+    Write-Log -Level "INFO" -Message "Local File MCP V1 unified startup beginning."
     Write-Log -Level "INFO" -Message "Project root: $ProjectRoot"
 
     Initialize-Configuration
 
     if (-not $Once) {
+        $StageTimer = [Diagnostics.Stopwatch]::StartNew()
         Stop-ExistingLocalServerForRestart
+        $StageTimer.Stop()
+        Write-Log -Level "INFO" -Message ("Startup timing: Stop-ExistingLocalServerForRestart={0} ms" -f $StageTimer.ElapsedMilliseconds)
     }
 
+    $StageTimer = [Diagnostics.Stopwatch]::StartNew()
     $LocalReady = Ensure-LocalServer
+    $StageTimer.Stop()
+    Write-Log -Level "INFO" -Message ("Startup timing: Ensure-LocalServer={0} ms" -f $StageTimer.ElapsedMilliseconds)
 
     if (-not $LocalReady) {
         throw "Local MCP server failed its startup health check."

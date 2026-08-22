@@ -356,6 +356,33 @@ class ExecService:
         return candidate.name.lower(), candidate
 
 
+def resolve_trusted_executable(
+    allowed_executables: Iterable[str],
+    executable: str,
+) -> Path:
+    """Resolve one executable through the same V1.3 trust policy.
+
+    This helper is intended for internal fixed-operation backends that need
+    direct argv execution while preserving the exact executable identity
+    established by execution.toml. It does not authorize arbitrary commands.
+    """
+    trusted, unresolved = _build_trusted_executable_map(allowed_executables)
+    if unresolved:
+        raise ExecConfigurationError(
+            "Configured executable(s) could not be resolved to trusted paths: "
+            + ", ".join(unresolved)
+        )
+    alias = executable.strip().lower()
+    candidate = trusted.get(alias)
+    if candidate is None and os.name == "nt" and not alias.endswith(".exe"):
+        candidate = trusted.get(alias + ".exe")
+    if candidate is None:
+        raise ExecConfigurationError(
+            f"Executable is not trusted by V1.3 policy: {executable}"
+        )
+    return candidate
+
+
 def _build_trusted_executable_map(
     allowed_executables: Iterable[str],
 ) -> tuple[dict[str, Path], tuple[str, ...]]:

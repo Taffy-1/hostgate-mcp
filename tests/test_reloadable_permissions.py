@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from core.permissions import PermissionManager
 from core.reloadable_permissions import ReloadablePermissionManager
 
 
@@ -38,6 +39,7 @@ def test_hot_reload_swaps_permission_snapshot(tmp_path):
     _write_permissions(config, root_a, root_a)
 
     manager = ReloadablePermissionManager(config, poll_interval_seconds=0)
+    assert isinstance(manager, PermissionManager)
     assert manager.can_read(str(root_a)) is True
     assert manager.can_read(str(root_b)) is False
 
@@ -59,6 +61,7 @@ def test_invalid_hot_reload_fails_closed_and_recovers(tmp_path):
     _write_permissions(config, root_a, root_a)
 
     manager = ReloadablePermissionManager(config, poll_interval_seconds=0)
+    assert isinstance(manager, PermissionManager)
     assert manager.can_read(str(root_a)) is True
 
     config.write_text("version = 1\n[permissions]\nread_roots = [", encoding="utf-8")

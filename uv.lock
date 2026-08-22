@@ -392,72 +392,6 @@ wheels = [
 ]
 
 [[package]]
-name = "hostgate-mcp"
-version = "1.4.0rc1"
-source = { virtual = "." }
-dependencies = [
-    { name = "certifi" },
-    { name = "httpx" },
-    { name = "httpx-sse" },
-    { name = "mcp", extra = ["cli"] },
-    { name = "pydantic-settings" },
-    { name = "pyside6" },
-]
-
-[package.optional-dependencies]
-all = [
-    { name = "openpyxl" },
-    { name = "pillow" },
-    { name = "pypdf" },
-    { name = "torch" },
-]
-excel = [
-    { name = "openpyxl" },
-]
-image = [
-    { name = "pillow" },
-]
-pdf = [
-    { name = "pypdf" },
-]
-pytorch = [
-    { name = "torch" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pyinstaller" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "certifi", specifier = "==2026.7.22" },
-    { name = "httpx", specifier = "==0.28.1" },
-    { name = "httpx-sse", specifier = "==0.4.3" },
-    { name = "mcp", extras = ["cli"], specifier = "==2.0.0" },
-    { name = "openpyxl", marker = "extra == 'all'", specifier = ">=3.1,<4" },
-    { name = "openpyxl", marker = "extra == 'excel'", specifier = ">=3.1,<4" },
-    { name = "pillow", marker = "extra == 'all'", specifier = ">=12.3,<13" },
-    { name = "pillow", marker = "extra == 'image'", specifier = ">=12.3,<13" },
-    { name = "pydantic-settings", specifier = "==2.15.0" },
-    { name = "pypdf", marker = "extra == 'all'", specifier = "==6.14.2" },
-    { name = "pypdf", marker = "extra == 'pdf'", specifier = "==6.14.2" },
-    { name = "pyside6", specifier = ">=6.11.2" },
-    { name = "torch", marker = "extra == 'all'", specifier = ">=2.10" },
-    { name = "torch", marker = "extra == 'pytorch'", specifier = ">=2.10" },
-]
-provides-extras = ["excel", "pdf", "image", "pytorch", "all"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pyinstaller", specifier = ">=6.22.2" },
-    { name = "pytest", specifier = ">=9,<10" },
-    { name = "pytest-asyncio", specifier = ">=1,<2" },
-]
-
-[[package]]
 name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
@@ -590,6 +524,49 @@ sdist = { url = "https://files.pythonhosted.org/packages/19/74/a633ee74eb36c44aa
 wheels = [
     { url = "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl", hash = "sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe", size = 18437, upload-time = "2025-09-08T01:34:57.871Z" },
 ]
+
+[[package]]
+name = "local-mcp-server"
+version = "1.5.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "certifi" },
+    { name = "httpx" },
+    { name = "httpx-sse" },
+    { name = "mcp", extra = ["cli"] },
+    { name = "openpyxl" },
+    { name = "pillow" },
+    { name = "pydantic-settings" },
+    { name = "pypdf" },
+    { name = "pyside6" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "torch" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pyinstaller" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "certifi", specifier = "==2026.7.22" },
+    { name = "httpx", specifier = "==0.28.1" },
+    { name = "httpx-sse", specifier = "==0.4.3" },
+    { name = "mcp", extras = ["cli"], specifier = "==2.0.0" },
+    { name = "openpyxl", specifier = ">=3.1,<4" },
+    { name = "pillow", specifier = ">=12.3,<13" },
+    { name = "pydantic-settings", specifier = "==2.15.0" },
+    { name = "pypdf", specifier = "==6.14.2" },
+    { name = "pyside6", specifier = ">=6.11.2" },
+    { name = "pytest", specifier = ">=9,<10" },
+    { name = "pytest-asyncio", specifier = ">=1,<2" },
+    { name = "torch", specifier = ">=2.10" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pyinstaller", specifier = ">=6.22.2" }]
 
 [[package]]
 name = "macholib"

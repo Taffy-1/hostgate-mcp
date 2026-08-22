@@ -6,7 +6,12 @@ from pathlib import Path
 import tomllib
 from typing import Any
 
-from .constants import (AUTH_DATA_DIR, CONTROL_CENTER_DATA_DIR, DEFAULT_PERMISSION_CONFIG)
+from .constants import (
+    AGENT_RUNTIME_DATA_DIR,
+    AUTH_DATA_DIR,
+    CONTROL_CENTER_DATA_DIR,
+    DEFAULT_PERMISSION_CONFIG,
+)
 from .filesystem import normalize_path
 from .permissions import PermissionManager
 
@@ -314,10 +319,12 @@ def load_permission_config(
     if control_plane_root is None:
         protected_auth_source = AUTH_DATA_DIR
         protected_control_center_source = CONTROL_CENTER_DATA_DIR
+        protected_agent_runtime_source = AGENT_RUNTIME_DATA_DIR
     else:
         protected_root = normalize_path(str(control_plane_root))
         protected_auth_source = protected_root / "data" / "auth"
         protected_control_center_source = protected_root / "data" / "control_center"
+        protected_agent_runtime_source = protected_root / "data" / "agent_runtime"
 
     protected_auth_data_directory = normalize_path(
         str(protected_auth_source)
@@ -327,12 +334,17 @@ def load_permission_config(
         str(protected_control_center_source)
     )
 
+    protected_agent_runtime_data_directory = normalize_path(
+        str(protected_agent_runtime_source)
+    )
+
     denied_paths = _deduplicate_paths(
         (
             *denied_paths,
             protected_config_directory,
             protected_auth_data_directory,
             protected_control_center_data_directory,
+            protected_agent_runtime_data_directory,
         )
     )
 

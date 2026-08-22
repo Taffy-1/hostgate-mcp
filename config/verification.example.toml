@@ -1,0 +1,20 @@
+version = 1
+
+[verification.profiles.agent-targeted]
+executable = "python"
+args = [
+    "-m", "pytest", "-q",
+    "tests/test_agent_protocol.py",
+    "tests/test_agent_verification_engine.py",
+    "tests/test_agent_workspace_provider.py",
+    "tests/test_agent_workspace_recovery.py",
+    "tests/test_reloadable_permissions.py",
+]
+timeout = 300
+max_output_chars = 300000
+
+[verification.profiles.full-tests]
+executable = "python"
+args = ["-m", "pytest", "-q"]
+timeout = 300
+max_output_chars = 1000000

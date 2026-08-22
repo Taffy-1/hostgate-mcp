@@ -15,16 +15,8 @@ from itertools import chain, islice
 from pathlib import Path
 from zipfile import BadZipFile
 
-try:
-    from openpyxl import load_workbook
-    from openpyxl.utils.exceptions import InvalidFileException
-    OPENPYXL_AVAILABLE = True
-except ModuleNotFoundError:
-    load_workbook = None
-    OPENPYXL_AVAILABLE = False
-
-    class InvalidFileException(Exception):
-        pass
+from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
 
 
 EXCEL_SUFFIXES = {
@@ -353,12 +345,6 @@ def inspect_excel(
     Returns sheet names and reported worksheet dimensions.
     """
 
-    if not OPENPYXL_AVAILABLE:
-        return {
-            "ok": False,
-            "error": "Excel support is not installed. Install HostGate MCP with the 'excel' extra.",
-        }
-
     file, error = _validate_excel_file(path)
 
     if error:
@@ -466,12 +452,6 @@ def read_excel(
 
     columns is a comma-separated list of column names.
     """
-
-    if not OPENPYXL_AVAILABLE:
-        return {
-            "ok": False,
-            "error": "Excel support is not installed. Install HostGate MCP with the 'excel' extra.",
-        }
 
     file, error = _validate_excel_file(path)
 
@@ -870,11 +850,10 @@ def register_tabular_tools(
         annotations=READ_ONLY
     )(_read_csv)
 
-    if OPENPYXL_AVAILABLE:
-        mcp.tool(
-            annotations=READ_ONLY
-        )(_inspect_excel)
+    mcp.tool(
+        annotations=READ_ONLY
+    )(_inspect_excel)
 
-        mcp.tool(
-            annotations=READ_ONLY
-        )(_read_excel)
+    mcp.tool(
+        annotations=READ_ONLY
+    )(_read_excel)

@@ -49,7 +49,7 @@ class LocalOAuthProvider(
     ]
 ):
     """
-    Embedded OAuth authorization server for HostGate MCP.
+    Embedded OAuth authorization server for Local File MCP.
 
     Security model:
 

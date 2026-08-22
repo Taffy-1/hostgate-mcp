@@ -28,7 +28,7 @@ LANGUAGE_NAMES = {
 
 
 _EN: dict[str, str] = {
-    "app.title": "HostGate MCP Control Center",
+    "app.title": "Local File MCP Control Center",
     "tray.show": "Show Control Center",
     "tray.quit": "Quit",
     "common.language": "Language",
@@ -132,7 +132,7 @@ _EN: dict[str, str] = {
 }
 
 _ZH: dict[str, str] = {
-    "app.title": "HostGate MCP 控制中心",
+    "app.title": "Local File MCP 控制中心",
     "tray.show": "显示控制中心",
     "tray.quit": "退出",
     "common.language": "语言",
@@ -275,9 +275,9 @@ _EN.update({
     "diagnostics.cleanup_removed": "Removed {count} old revision(s).",
     "audit.showing": "Showing {count} recent event(s)",
     "dialog.validated_candidate": "Validated candidate for {path}. ",
-    "app.select_project_root": "Select HostGate MCP project folder",
+    "app.select_project_root": "Select Local File MCP project folder",
     "app.invalid_project_root": "Invalid MCP project folder",
-    "app.invalid_project_root_message": "The selected folder does not contain the required HostGate MCP project files.",
+    "app.invalid_project_root_message": "The selected folder does not contain the required Local File MCP project files.",
 })
 
 _ZH.update({
@@ -320,9 +320,55 @@ _ZH.update({
     "diagnostics.cleanup_removed": "已删除 {count} 个旧历史版本。",
     "audit.showing": "显示最近 {count} 条事件",
     "dialog.validated_candidate": "已校验候选配置：{path}。",
-    "app.select_project_root": "选择 HostGate MCP 项目文件夹",
+    "app.select_project_root": "选择 Local File MCP 项目文件夹",
     "app.invalid_project_root": "MCP 项目文件夹无效",
-    "app.invalid_project_root_message": "所选文件夹不包含所需的 HostGate MCP 项目文件。",
+    "app.invalid_project_root_message": "所选文件夹不包含所需的 Local File MCP 项目文件。",
+})
+
+_EN.update({
+    "nav.agent_tasks": "Agent Tasks",
+    "agent_tasks.title": "Agent Tasks",
+    "agent_tasks.subtitle": "Review persistent Coding Agent tasks and their managed workspaces. Cleanup uses the existing fail-closed Agent Protocol and never force-discards a dirty workspace.",
+    "agent_tasks.project": "Project",
+    "agent_tasks.status": "Lifecycle",
+    "agent_tasks.current_step": "Current step",
+    "agent_tasks.workspace": "Workspace",
+    "agent_tasks.updated": "Updated",
+    "agent_tasks.details": "Selected task",
+    "agent_tasks.cleanup": "Cleanup workspace",
+    "agent_tasks.no_selection": "Select a task to review its details.",
+    "agent_tasks.showing": "Showing {count} Agent task(s)",
+    "agent_tasks.load_failed": "Unable to load Agent tasks: {error}",
+    "agent_tasks.objective_value": "Objective: {objective}",
+    "agent_tasks.meta": "Task {task_id} · state v{version} · Step {step} · Workspace {workspace} · {summary}",
+    "agent_tasks.cleanup_title": "Cleanup managed workspace",
+    "agent_tasks.cleanup_question": "Remove the clean managed workspace for ‘{project}’?\n\nHostGate will refuse cleanup if the workspace is dirty or the task state is not eligible. No force discard is used.",
+    "agent_tasks.cleanup_failed": "Workspace cleanup refused or failed",
+    "agent_tasks.cleanup_complete": "Workspace cleanup complete",
+    "agent_tasks.cleanup_complete_message": "The managed workspace for ‘{project}’ was removed through Agent Protocol cleanup.",
+})
+
+_ZH.update({
+    "nav.agent_tasks": "Agent 任务",
+    "agent_tasks.title": "Agent 任务",
+    "agent_tasks.subtitle": "查看持久化 Coding Agent 任务及其受管 Workspace。清理操作只调用现有 fail-closed Agent Protocol，不会强制丢弃 dirty workspace。",
+    "agent_tasks.project": "项目名称",
+    "agent_tasks.status": "生命周期",
+    "agent_tasks.current_step": "当前 Step",
+    "agent_tasks.workspace": "Workspace",
+    "agent_tasks.updated": "更新时间",
+    "agent_tasks.details": "所选任务",
+    "agent_tasks.cleanup": "清理 Workspace",
+    "agent_tasks.no_selection": "选择一个任务以查看详细信息。",
+    "agent_tasks.showing": "显示 {count} 个 Agent 任务",
+    "agent_tasks.load_failed": "无法载入 Agent 任务：{error}",
+    "agent_tasks.objective_value": "目标：{objective}",
+    "agent_tasks.meta": "Task {task_id} · 状态版本 v{version} · Step {step} · Workspace {workspace} · {summary}",
+    "agent_tasks.cleanup_title": "清理受管 Workspace",
+    "agent_tasks.cleanup_question": "清理“{project}”的受管 Workspace？\n\n如果 Workspace 为 dirty 或任务状态不允许，HostGate 会拒绝操作；不会使用 force discard。",
+    "agent_tasks.cleanup_failed": "Workspace 清理被拒绝或失败",
+    "agent_tasks.cleanup_complete": "Workspace 清理完成",
+    "agent_tasks.cleanup_complete_message": "“{project}”的受管 Workspace 已通过 Agent Protocol 正式清理。",
 })
 
 _CATALOG = {LANG_EN: _EN, LANG_ZH: _ZH}

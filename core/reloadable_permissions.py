@@ -10,7 +10,7 @@ from .permission_config import load_permission_manager
 from .permissions import PermissionDecision, PermissionManager
 
 
-class ReloadablePermissionManager:
+class ReloadablePermissionManager(PermissionManager):
     """Thread-safe permission proxy with fail-closed configuration reloads.
 
     All MCP tools keep a reference to this proxy. When permissions.toml changes,

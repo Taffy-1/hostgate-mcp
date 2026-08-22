@@ -105,7 +105,7 @@ Exec 不是 filesystem sandbox。
 ```text
 127.0.0.1:8000/mcp
         ↓ Cloudflare Tunnel
-https://mcp.example.com/mcp
+https://mcp.liferoad.cloud/mcp
 ```
 
 OAuth 使用 SQLite 持久化 client/access/refresh token，refresh token 支持 rotation/replay 处理。

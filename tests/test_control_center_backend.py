@@ -4,6 +4,13 @@ import json
 from pathlib import Path
 import sys
 
+import pytest
+
+from control_center.agent_management import (
+    AgentControlManager,
+    AgentManagementError,
+    derive_project_name,
+)
 from control_center.backend import ControlCenterBackend
 
 
@@ -285,6 +292,101 @@ def test_execution_restart_failure_rolls_back_config(tmp_path, monkeypatch):
         event.operation == "control_center:execution" and event.phase == "failure"
         for event in events
     )
+
+
+class _FakeAgentProtocol:
+    def __init__(self):
+        self.cleaned: list[str] = []
+        self.contexts = {
+            "task-1": {
+                "task": {
+                    "task_id": "task-1",
+                    "objective": "V1.6 self-iteration #2: add a first-class Agent Tasks page to the existing Control Center.",
+                    "status": "COMPLETED",
+                    "state_version": 12,
+                    "status_summary": "Task completion gate passed.",
+                    "updated_at": "2026-08-22T04:00:00+00:00",
+                },
+                "steps": [{"title": "Add Agent task management"}],
+                "current_step": None,
+                "workspace": {
+                    "exists": True,
+                    "status": "READ_ONLY_REVIEW",
+                    "workspace_path": "D:/managed/task-1",
+                },
+                "next_actions": [{"tool": "agent_workspace_cleanup"}],
+            },
+            "task-2": {
+                "task": {
+                    "task_id": "task-2",
+                    "objective": "Investigate a blocked workspace before changing anything.",
+                    "status": "RUNNING",
+                    "state_version": 3,
+                    "status_summary": None,
+                    "updated_at": "2026-08-22T03:00:00+00:00",
+                },
+                "steps": [{"title": "Inspect workspace"}],
+                "current_step": {"title": "Inspect workspace", "status": "EXECUTING"},
+                "workspace": {
+                    "exists": True,
+                    "status": "ACTIVE",
+                    "workspace_path": "D:/managed/task-2",
+                },
+                "next_actions": [{"tool": "agent_workspace_diff"}],
+            },
+        }
+
+    def list_tasks(self, *, include_terminal: bool, limit: int):
+        assert include_terminal is True
+        return {"tasks": [{"task_id": key} for key in list(self.contexts)[:limit]]}
+
+    def context(self, task_id: str):
+        return self.contexts[task_id]
+
+    def workspace_cleanup(self, *, task_id: str, operation_id: str):
+        assert operation_id.startswith("control-center-cleanup-")
+        self.cleaned.append(task_id)
+        context = self.contexts[task_id]
+        context["workspace"] = {
+            "exists": False,
+            "status": "REMOVED",
+            "workspace_path": "D:/managed/task-1",
+        }
+        context["next_actions"] = []
+        return {"context": context}
+
+
+def test_agent_project_name_is_deterministic_and_concise():
+    value = derive_project_name(
+        "V1.6 self-iteration #2: add a first-class Agent Tasks page to the existing Control Center. More detail follows."
+    )
+    assert value == "first-class Agent Tasks page to the existing Control Center"
+    assert derive_project_name("Build x", ("Meaningful plan title",)) == "Meaningful plan title"
+    assert derive_project_name("V1.6 自我迭代 #3：增加任务 GUI 和正式清理管理。") == "任务 GUI 和正式清理管理"
+    assert len(derive_project_name("Implement " + "very long project name " * 8)) <= 64
+
+
+def test_backend_projects_agent_tasks_and_cleanup_gate(tmp_path):
+    protocol = _FakeAgentProtocol()
+    manager = AgentControlManager(protocol)  # type: ignore[arg-type]
+    backend = ControlCenterBackend(tmp_path, agent_manager=manager)
+
+    tasks = backend.agent_tasks()
+    assert [task.task_id for task in tasks] == ["task-1", "task-2"]
+    assert tasks[0].project_name.startswith("first-class Agent Tasks page")
+    assert tasks[0].cleanup_allowed is True
+    assert tasks[0].workspace_status == "READ_ONLY_REVIEW"
+    assert tasks[1].current_step_title == "Inspect workspace"
+    assert tasks[1].cleanup_allowed is False
+
+    refreshed = backend.cleanup_agent_workspace("task-1")
+    assert protocol.cleaned == ["task-1"]
+    assert refreshed.workspace_status == "REMOVED"
+    assert refreshed.cleanup_allowed is False
+
+    with pytest.raises(AgentManagementError, match="not currently allowed"):
+        backend.cleanup_agent_workspace("task-2")
+    assert protocol.cleaned == ["task-1"]
 
 
 def test_backend_default_paths_are_anchored_to_project_root(tmp_path):

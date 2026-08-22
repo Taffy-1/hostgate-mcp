@@ -1,4 +1,4 @@
-"""HostGate MCP desktop Control Center."""
+"""Local File MCP desktop Control Center."""
 
 __all__ = ["__version__"]
-__version__ = "1.4.0rc1"
+__version__ = "1.5.0"

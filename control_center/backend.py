@@ -23,6 +23,7 @@ from core.filesystem import normalize_path
 from core.permission_config import load_permission_config
 
 from control_center import __version__
+from control_center.agent_management import AgentControlManager, AgentTaskSummary
 from control_center.config_transactions import (
     ConfigApplyResult,
     ConfigPreview,
@@ -51,7 +52,7 @@ from control_center.diagnostics import (
 )
 
 
-DEFAULT_TASK_NAME = "HostGate MCP HTTP Server"
+DEFAULT_TASK_NAME = "Local File MCP HTTP Server"
 DEFAULT_SERVER_PORT = 8000
 
 
@@ -113,6 +114,7 @@ class ControlCenterBackend:
         execution_config_path: str | Path | None = None,
         audit_path: str | Path | None = None,
         revision_dir: str | Path | None = None,
+        agent_manager: AgentControlManager | None = None,
     ) -> None:
         self.project_root = Path(project_root).resolve()
         self.task_name = task_name
@@ -142,6 +144,22 @@ class ControlCenterBackend:
             if revision_dir is not None
             else self.project_root / "data" / "control_center" / "revisions"
         )
+        self._agent_manager = agent_manager
+
+    def agent_tasks(self, *, limit: int = 100) -> tuple[AgentTaskSummary, ...]:
+        return self._get_agent_manager().list_tasks(limit=limit)
+
+    def cleanup_agent_workspace(self, task_id: str) -> AgentTaskSummary:
+        return self._get_agent_manager().cleanup_workspace(task_id)
+
+    def _get_agent_manager(self) -> AgentControlManager:
+        if self._agent_manager is None:
+            self._agent_manager = AgentControlManager.from_project_root(
+                self.project_root,
+                permission_config_path=self.permission_config_path,
+                execution_config_path=self.execution_config_path,
+            )
+        return self._agent_manager
 
     def load_permissions(self) -> PermissionSnapshot:
         config = load_permission_config(
@@ -211,7 +229,7 @@ if ($null -ne $l) {{
         self._run_powershell(script)
         return self._wait_for_health(False, timeout_seconds)
 
-    def restart_service(self, *, timeout_seconds: float = 25.0) -> ServiceStatus:
+    def restart_service(self, *, timeout_seconds: float = 60.0) -> ServiceStatus:
         self.stop_service(timeout_seconds=min(timeout_seconds, 15.0))
         return self.start_service(timeout_seconds=timeout_seconds)
 

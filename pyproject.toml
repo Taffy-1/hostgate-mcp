@@ -1,37 +1,20 @@
 [project]
-name = "hostgate-mcp"
-version = "1.4.0rc1"
-description = "Windows-first local capability control plane for MCP clients"
-readme = "README.md"
-license = "Apache-2.0"
+name = "local-mcp-server"
+version = "1.5.0"
 requires-python = ">=3.10"
 dependencies = [
     "mcp[cli] == 2.0.0",
+    "openpyxl>=3.1,<4",
+    "pypdf==6.14.2",
+    "Pillow>=12.3,<13",
+    "torch>=2.10",
+    "pytest>=9,<10",
+    "pytest-asyncio>=1,<2",
     "pyside6>=6.11.2",
     "httpx==0.28.1",
     "httpx-sse==0.4.3",
     "pydantic-settings==2.15.0",
     "certifi==2026.7.22",
-]
-
-[project.optional-dependencies]
-excel = [
-    "openpyxl>=3.1,<4",
-]
-pdf = [
-    "pypdf==6.14.2",
-]
-image = [
-    "Pillow>=12.3,<13",
-]
-pytorch = [
-    "torch>=2.10",
-]
-all = [
-    "openpyxl>=3.1,<4",
-    "pypdf==6.14.2",
-    "Pillow>=12.3,<13",
-    "torch>=2.10",
 ]
 
 [tool.pytest.ini_options]
@@ -41,7 +24,5 @@ pythonpath = [
 
 [dependency-groups]
 dev = [
-    "pytest>=9,<10",
-    "pytest-asyncio>=1,<2",
     "pyinstaller>=6.22.2",
 ]

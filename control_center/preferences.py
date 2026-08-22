@@ -7,12 +7,12 @@ import tempfile
 from typing import Any
 
 
-APP_DIR_NAME = "HostGateMCP"
+APP_DIR_NAME = "LocalFileMCP"
 SETTINGS_FILE_NAME = "control_center.json"
 
 
 def settings_path() -> Path:
-    override = os.environ.get("HOSTGATE_MCP_CONTROL_CENTER_SETTINGS")
+    override = os.environ.get("LOCAL_MCP_CONTROL_CENTER_SETTINGS")
     if override:
         return Path(override).expanduser().absolute()
 

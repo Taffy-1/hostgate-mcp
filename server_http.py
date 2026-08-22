@@ -71,7 +71,7 @@ auth_settings = AuthSettings.model_validate(
         # MCP resource permissions only.
         #
         # offline_access must not be required to call
-        # HostGate MCP tools.
+        # Local File MCP tools.
         "required_scopes":
             list(
                 oauth_settings.scopes

@@ -1,198 +1,99 @@
-# HostGate MCP
+# Local File MCP
 
-> A Windows-first local capability control plane for MCP clients.
+Local File MCP 是面向本地开发、科研和数据分析的受控文件/进程 MCP 服务。
 
-HostGate MCP gives an MCP client explicitly authorized access to selected local files and trusted command-line programs, with a desktop Control Center for policy, audit, rollback, diagnostics, and service lifecycle management.
+稳定版本：**V1.5.0**。
 
-The execution model is intentionally narrower than a general-purpose terminal: **top-level `cmd.exe`, Windows PowerShell, and `pwsh` are not exposed as trusted execution tools.** Allowed executables are resolved to fixed paths and launched directly.
+## V1.5 Agent Runtime
 
-## Why HostGate exists
+V1.5 在既有 RWX/Exec capability 之上加入 Host-driven Coding Agent：persistent Task/Plan、managed Git worktree、结构化 patch/diff、named verification profile、acceptance review、crash recovery 与 terminal workspace cleanup。Agent 通过 canonical Task Context / `next_actions` 驱动 PEVC Loop，不获得 arbitrary shell、raw Git、source-checkout write 或自行扩权能力。
 
-Reading local files through MCP is straightforward. Safely exposing **write** and **process execution** capabilities to a remote AI client is harder.
-
-HostGate focuses on that control plane:
-
-- explicit read / write / deny roots;
-- transactional policy edits with diff review and rollback;
-- permissions hot reload without restarting the MCP service;
-- trusted executable allowlist with exact-path resolution;
-- audited direct-process execution without a general-purpose shell;
-- Windows Job Object process-tree containment;
-- local audit history, configuration revisions, policy simulation, and diagnostics;
-- a bilingual Windows Control Center (`zh-CN` / `en-US`);
-- Scheduled Task lifecycle management;
-- local stdio and OAuth-protected Streamable HTTP modes;
-- PyInstaller `onedir` and portable `onefile` Control Center builds.
-
-## Security model
-
-```text
-MCP client
-    |
-    | OAuth / stdio
-    v
-HostGate MCP
-    |
-    +-- Filesystem policy
-    |     read roots
-    |     write roots
-    |     deny paths
-    |
-    +-- Direct execution policy
-    |     trusted executable allowlist
-    |     exact path resolution
-    |     no general-purpose shell
-    |     stdin disabled / bounded output
-    |     Windows Job Object lifetime
-    |
-    +-- Control plane
-          GUI / audit / revisions
-          diagnostics / rollback
-```
-
-### Important boundary
-
-HostGate MCP is **not an operating-system filesystem sandbox**.
-
-The filesystem policy controls HostGate's own file tools and the working directory accepted by `exec_command`. Once an authorized executable starts, that program and its descendants run with the OS privileges of the MCP service account and may access resources that account can access.
-
-The executable allowlist constrains the **top-level process**. It does not sandbox descendants spawned by an authorized program.
-
-Read [`SECURITY.md`](SECURITY.md) and [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) before exposing the service beyond localhost.
+V1.5 暴露 16 个高层 `agent_*` Tool；与既有 29 个 Tool 合计 **45 个 Tool**。详见 `docs/agent-runtime.md`、`docs/agent-protocol.md` 与 `docs/tools.md`。
 
 ## Control Center
 
-The Windows Control Center provides six pages:
+Control Center 在 V1.6 development 中提供 Service / Agent Tasks / Permissions / Execution / Policy / Diagnostics / Audit 七页、zh-CN / en-US、配置事务与 Windows 打包。Agent Tasks 读取 persistent Agent state，自动派生项目显示名，并只通过既有 fail-closed Agent Protocol 执行受门禁的 Workspace cleanup；不新增 Agent schema 或 MCP Tool。源码启动：`scripts/start_control_center.ps1`；构建：`scripts/build_control_center.ps1`。详见 `docs/control_center.md`。
 
-- **Service** — status, PID, Scheduled Task start/stop/restart.
-- **Permissions** — browse and manage read/write/deny roots.
-- **Execution** — manage trusted CLI programs.
-- **Policy** — simulate effective permissions and restore configuration revisions.
-- **Diagnostics** — validate service/config/audit/revision state and export a redacted report.
-- **Audit** — review recent file mutation and process execution events.
+## 能力
 
-Policy changes use a transaction flow rather than editing TOML directly:
+- 16 个只读 Tool：目录、文本、CSV、Excel、PDF、图片、PyTorch checkpoint/tensor。
+- V1.1/V1.2 mutation Tool：安全创建、替换、追加、复制、移动、trash、删除、恢复与审计查询。
+- V1.3 `exec_command`：显式授权、受审计的本地 CLI 执行。
+- V1.5 Agent Protocol：16 个高层 Task/Plan/Workspace/Verification/Review/Lifecycle Tool。
+- 当前 MCP 共 45 个 Tool。
+
+## V1.3 Exec
+
+`exec_command(command, cwd, timeout=30, max_output_chars=100000)` 只启动一个直接进程，不经过 shell。
+
+执行策略：
+- `cwd` 必须同时拥有 read/write 权限，deny rule 优先。
+- executable allowlist 来自 `config/execution.toml`，服务启动时逐项解析为固定可信路径；任一条目不可用即明确报错并拒绝启动。
+- `cmd.exe`、PowerShell、pwsh 不属于 V1.3 direct-process 策略。
+- stdin 关闭；stdout/stderr 分别限制保留长度。
+- Windows 进程先以 `CREATE_SUSPENDED` 创建，加入 Job Object 后才恢复主线程，消除 create→assign 逃逸窗口。
+- timeout 会终止进程树；正常返回时也清理遗留 descendant。
+- 所有 attempt/success/failure/timeout/permission rejection 均进入 MutationAudit。
+
+示例授权工具：Python、pytest、Git、nvidia-smi、Pandoc。Pandoc 当前配置为：
 
 ```text
-candidate
-  -> validate
-  -> review diff
-  -> stale SHA256 check
-  -> save previous revision
-  -> atomic replace
-  -> hot reload or controlled restart
-  -> health check / rollback
+D:\Pandoc\Pandoc\pandoc.exe
 ```
 
-## Safe public defaults
+授权后可直接执行：
 
-The repository starts fail-closed:
-
-- no read roots;
-- no write roots;
-- no user-defined deny paths (control-plane paths are denied automatically);
-- only the Windows `where.exe` utility is trusted initially;
-- OAuth URLs point to `127.0.0.1:8000`;
-- no real password hash, token database, audit data, or user policy is included.
-
-Grant only the directories and executables you actually need from the Control Center.
-
-## Installation
-
-Requirements:
-
-- Windows 10/11;
-- Python 3.10+;
-- `uv` recommended.
-
-Core server + GUI installation:
-
-```powershell
-cd C:\path\to\hostgate-mcp
-uv sync --no-dev
-Copy-Item config\secrets.example.toml config\secrets.toml
+```text
+pandoc input.md -o output.html
 ```
 
-The default installation includes filesystem/text/CSV/mutation/exec tools, OAuth HTTP support, and the Control Center. Format-specific readers are optional:
+V1.3 **不是 filesystem sandbox**。被授权程序及其子进程以 MCP 服务账户的 OS 权限运行，因此在调用存活期间可能访问 allowed roots 之外、但该账户本身可访问的资源。`permissions.toml` 对 `cwd` 做入口授权，不对已启动程序做文件系统隔离。
 
-```powershell
-uv sync --extra excel      # Excel tools
-uv sync --extra pdf        # PDF tools
-uv sync --extra image      # image tools
-uv sync --extra pytorch    # PyTorch checkpoint tools
-uv sync --extra all        # all optional tool families
+## 配置
+
+```text
+config/permissions.toml        文件系统 read/write/deny 策略
+config/execution.toml          exec executable allowlist
+config/agent_runtime.toml      Agent managed workspace root（本机配置）
+config/verification.toml       named verification profiles（本机配置）
+config/oauth.toml              OAuth 参数
+config/secrets.toml            本地敏感配置
+data/auth/                     OAuth 与 audit 持久化数据
+data/control_center/           配置 revision 等本地 control-plane 状态
+data/agent_runtime/            Agent canonical task state
 ```
 
-For development and the complete test suite:
+`config/`、`data/auth/`、`data/control_center/` 与 `data/agent_runtime/` 自动拒绝普通文件 Tool 访问。
 
-```powershell
-uv sync --all-extras
+## 运行
+
+本地 STDIO：
+
+```cmd
+cd /d D:\MCP
+.venv\Scripts\python.exe server.py
+```
+
+生产 HTTP：
+
+```text
+https://mcp.liferoad.cloud/mcp
+```
+
+Windows 登录后由 Scheduled Task → `scripts/start_mcp.ps1` → `server_http.py` 启动，并由 supervisor/Cloudflare Tunnel 提供恢复与公网连接。长期 supervisor 每次启动都会回收已存在的旧 Local File MCP listener 后再启动新的 `server_http.py`，因此 Stop/Start Scheduled Task 会真正加载最新代码；`-Once` 健康检查不会执行该回收。
+
+## 测试
+
+```cmd
+cd /d D:\MCP
 .venv\Scripts\python.exe -m pytest -q
 ```
 
-Set a real Argon2id owner password hash in `config\secrets.toml`, then configure roots and trusted executables before exposing the HTTP service.
+V1.5.0 冻结验收：完整 `tests/` 采用无重叠分片覆盖，`643 passed, 8 skipped, 1 warning`；单次全量调用仍可能触发 MCP connector TaskGroup transport 异常，因此冻结结论只使用拿到真实 pytest exit code 的分片结果。唯一 warning 为既有 PyTorch/NumPy 环境项。
 
-Run the Control Center:
+## 文档
 
-```powershell
-scripts\start_control_center.ps1
-```
-
-Install the Windows Scheduled Task when you are ready to run HostGate at logon:
-
-```powershell
-scripts\install_server_task.ps1
-```
-
-## Windows Control Center builds
-
-Recommended `onedir` build:
-
-```powershell
-scripts\build_control_center.ps1
-```
-
-Portable `onefile` build:
-
-```powershell
-scripts\build_control_center.ps1 -OneFile
-```
-
-Build artifacts are intentionally excluded from source control.
-
-## Optional tool families
-
-With every optional extra installed, HostGate exposes the full reader set developed for the private 1.4 line, including Excel, PDF, image, and PyTorch inspection tools. Without an extra, that tool family is simply not registered; the rest of the MCP server remains usable.
-
-This keeps the default install focused on the RWX/control-plane use case instead of forcing every user to install large scientific dependencies such as PyTorch.
-
-## Project status
-
-Current public-preparation version: **1.4.0rc1**.
-
-The public repository is created from a clean, history-free export of the tested private development line. Private Git history, production policy, OAuth state, logs, secrets, and build output are intentionally excluded.
-
-## Non-goals
-
-HostGate is not trying to become:
-
-- a full terminal emulator;
-- a shell orchestration framework;
-- an MCP marketplace or router;
-- a cross-platform coding-agent replacement;
-- a complete OS sandbox.
-
-New capabilities should be added only when they solve a demonstrated operational or security problem.
-
-## Documentation
-
-- [`SECURITY.md`](SECURITY.md) — security boundaries and vulnerability reporting.
-- [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) — assumptions, protected assets, and out-of-scope guarantees.
-- [`docs/control_center.md`](docs/control_center.md) — Control Center architecture and policy transactions.
-- [`docs/architecture.md`](docs/architecture.md) — server architecture.
-- [`docs/tools.md`](docs/tools.md) — MCP tool reference.
-- [`CHANGELOG.md`](CHANGELOG.md) — release history.
-
-## License
-
-Licensed under the [Apache License 2.0](LICENSE). See [`NOTICE`](NOTICE) for attribution information.
+- `docs/tools.md`：Tool 与调用边界。
+- `docs/architecture.md`：V1.3 架构和安全模型。
+- `docs/control_center.md`：V1.4 Control Center、双语、诊断与 Windows EXE 发行说明。
+- `logs/CHANGELOG.md`：稳定版本与开发变化。

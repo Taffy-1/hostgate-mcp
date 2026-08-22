@@ -45,7 +45,7 @@ def test_translation_switches_between_english_and_chinese():
 
 def test_language_preference_is_persisted(monkeypatch, tmp_path):
     preference_file = tmp_path / "settings.json"
-    monkeypatch.setenv("HOSTGATE_MCP_CONTROL_CENTER_SETTINGS", str(preference_file))
+    monkeypatch.setenv("LOCAL_MCP_CONTROL_CENTER_SETTINGS", str(preference_file))
     original = current_language()
     try:
         set_language(LANG_ZH, persist=True)
@@ -58,7 +58,7 @@ def test_language_preference_is_persisted(monkeypatch, tmp_path):
 
 def test_runtime_resolves_saved_project_root(monkeypatch, tmp_path):
     preference_file = tmp_path / "settings.json"
-    monkeypatch.setenv("HOSTGATE_MCP_CONTROL_CENTER_SETTINGS", str(preference_file))
+    monkeypatch.setenv("LOCAL_MCP_CONTROL_CENTER_SETTINGS", str(preference_file))
     root = _make_project_root(tmp_path / "project")
 
     assert is_project_root(root) is True

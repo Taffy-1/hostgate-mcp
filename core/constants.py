@@ -42,6 +42,12 @@ CONTROL_CENTER_REVISION_DIR = (
     / "revisions"
 )
 
+AGENT_RUNTIME_DATA_DIR = (
+    PROJECT_ROOT
+    / "data"
+    / "agent_runtime"
+)
+
 AUDIT_DATA_DIR = (
     AUTH_DATA_DIR
     / "audit"
@@ -66,6 +72,16 @@ DEFAULT_PERMISSION_CONFIG = (
 DEFAULT_EXECUTION_CONFIG = (
     CONFIG_DIR
     / "execution.toml"
+)
+
+DEFAULT_AGENT_RUNTIME_CONFIG = (
+    CONFIG_DIR
+    / "agent_runtime.toml"
+)
+
+DEFAULT_VERIFICATION_CONFIG = (
+    CONFIG_DIR
+    / "verification.toml"
 )
 
 DEFAULT_SECRET_CONFIG = (

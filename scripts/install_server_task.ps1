@@ -1,6 +1,6 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string]$TaskName = "HostGate MCP HTTP Server",
+    [string]$TaskName = "Local File MCP HTTP Server",
     [ValidateRange(0, 300)]
     [int]$StartupDelaySeconds = 15,
     [switch]$NoStart,
