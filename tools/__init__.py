@@ -11,6 +11,7 @@ from .write import register_write_tools
 from .file_ops import register_file_operation_tools
 from .exec_tools import register_exec_tools
 from .agent import register_agent_tools
+from .widget_probe import register_widget_probe_tools
 
 
 def register_all_tools(
@@ -71,4 +72,8 @@ def register_all_tools(
     register_agent_tools(
         mcp,
         permissions,
+    )
+
+    register_widget_probe_tools(
+        mcp,
     )

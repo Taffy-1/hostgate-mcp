@@ -61,3 +61,13 @@ Before the bridge existed, passing a ChatGPT `/mnt/data/...png` path to the ordi
 A live ChatGPT-generated image test on 2026-08-23 exposed an important host-side requirement: the parameter listed in `_meta["openai/fileParams"]` must be exported with an unconstrained/`any` input schema so ChatGPT can replace an internal `/mnt/data/...` artifact path with the authorized file-reference object. Using a constrained annotation such as `dict[str, Any]` caused the installed plugin surface to present the parameter incompatibly and the host rejected generated-image references with `UNREGISTERED_FILE_REFERENCE` before the MCP tool ran.
 
 The bridge therefore uses `source_file: Any` at the tool-schema boundary and retains strict runtime validation after host rewriting (`source_file` must be a dict with an HTTPS `download_url`). This keeps the host integration permissive while preserving the local security boundary.
+
+## Artifact widget probe
+
+`tools/widget_probe.py` adds a diagnostic-only ChatGPT widget at `ui://widget/artifact-file-probe.html`. It does not implement wallpaper behavior. Its purpose is to determine whether an `image_gen` artifact file ID can be resolved by Apps SDK `window.openai.getFileDownloadUrl()`.
+
+Call `artifact_file_probe` with a plain text token such as `probe:file_...`; the `probe:` prefix prevents the ChatGPT host from treating the tool argument itself as a proxied file reference before the widget is rendered. The widget strips the prefix client-side.
+
+The current probe is intentionally self-diagnosing. Its visible table reports these stages independently of MCP callback success: script execution, `window.openai` availability, `toolInput`, token decoding, `getFileDownloadUrl`, download URL resolution, HTTP fetch, and `callTool`. It listens for `openai:set_globals` and retries host-global/tool-input readiness for roughly six seconds. `record_artifact_probe` remains an optional app-only callback; `get_artifact_probe_result` is useful when that callback succeeds, but `status=not_run` no longer makes the experiment opaque because the widget itself displays the failure stage.
+
+Focused coverage lives in `tests/test_widget_probe.py`, which asserts the `text/html+skybridge` resource, output-template/widget metadata, staged diagnostic HTML, and that `artifact_id` remains a normal string rather than an `openai/fileParams` input.
