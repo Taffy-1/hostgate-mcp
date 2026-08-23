@@ -55,3 +55,9 @@ The first implementation validation passed the configured `agent-targeted` profi
 ## Initial live-session finding
 
 Before the bridge existed, passing a ChatGPT `/mnt/data/...png` path to the ordinary `copy_file(source: str, target: str)` tool produced the host error `File arg rewrite paths are required when proxied mounts are present`. After synchronizing the new source code, the active connector still did not discover `save_chatgpt_file`, confirming that a controlled service restart is the remaining runtime boundary for the first true ChatGPT-generated-PNG-to-Windows test.
+
+## File parameter schema compatibility note
+
+A live ChatGPT-generated image test on 2026-08-23 exposed an important host-side requirement: the parameter listed in `_meta["openai/fileParams"]` must be exported with an unconstrained/`any` input schema so ChatGPT can replace an internal `/mnt/data/...` artifact path with the authorized file-reference object. Using a constrained annotation such as `dict[str, Any]` caused the installed plugin surface to present the parameter incompatibly and the host rejected generated-image references with `UNREGISTERED_FILE_REFERENCE` before the MCP tool ran.
+
+The bridge therefore uses `source_file: Any` at the tool-schema boundary and retains strict runtime validation after host rewriting (`source_file` must be a dict with an HTTPS `download_url`). This keeps the host integration permissive while preserving the local security boundary.

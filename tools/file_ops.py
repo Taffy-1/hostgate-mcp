@@ -49,7 +49,7 @@ def register_file_operation_tools(
 
     @mcp.tool(meta={"openai/fileParams": ["source_file"]})
     def save_chatgpt_file(
-        source_file: dict[str, Any],
+        source_file: Any,
         target: str,
         max_bytes: int = 25 * 1024 * 1024,
     ) -> dict[str, Any]:
