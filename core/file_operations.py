@@ -231,6 +231,34 @@ class FileOperationService:
             sha256_after=None,
         ).to_dict()
 
+    @mutation_guard("save_external_file")
+    def save_external_file(self, target: str, content: bytes):
+        self._check_write(target)
+        if not isinstance(content, (bytes, bytearray)):
+            raise TypeError("content must be bytes")
+        dst = Path(target)
+        if dst.exists():
+            raise FileOperationError("Target exists")
+        if not dst.parent.exists():
+            raise FileOperationError("Parent directory does not exist")
+        payload = bytes(content)
+        with dst.open("xb") as f:
+            f.write(payload)
+        after = self._hash(dst)
+        self._audit_success(
+            "save_external_file",
+            path=str(dst),
+            bytes_written=len(payload),
+            sha256_after=after,
+        )
+        return OperationResult(
+            ok=True,
+            operation="save_external_file",
+            path=str(dst),
+            bytes_written=len(payload),
+            sha256_after=after,
+        ).to_dict()
+
     @mutation_guard("copy_file")
     def copy_file(self, source: str, target: str):
         self._check_read(source)
