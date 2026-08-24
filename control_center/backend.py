@@ -667,6 +667,7 @@ if ($null -ne $l) {{
             errors="replace",
             timeout=30,
             check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         if completed.returncode != 0:
             detail = (completed.stderr or completed.stdout).strip()

@@ -3,7 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import time
@@ -58,8 +60,13 @@ class ImageAutosaveControl:
 
     def status(self) -> ImageAutosaveStatus:
         settings = self.settings()
-        healthy = self._health(settings)
-        pid = self._listener_pid(settings.port)
+        health = self._health_payload(settings)
+        healthy = health is not None
+        pid_value = health.get("pid") if health else None
+        try:
+            pid = int(pid_value) if pid_value is not None else None
+        except (TypeError, ValueError):
+            pid = None
         store = self.store()
         extension = store.extension_state()
         last_seen = extension.get("last_seen")
@@ -107,16 +114,21 @@ class ImageAutosaveControl:
 
     def stop(self, timeout_seconds: float = 8.0) -> ImageAutosaveStatus:
         settings = self.settings()
-        pid = self._listener_pid(settings.port)
-        if pid is not None:
-            command = self._process_command(pid)
-            if "image_autosave_bridge.py" not in command:
-                raise RuntimeError(
-                    f"Port {settings.port} is owned by another process; refusing to stop PID {pid}."
-                )
-            self._run_powershell(
-                f"Stop-Process -Id {int(pid)} -Force -ErrorAction Stop"
-            )
+        health = self._health_payload(settings)
+        if health is not None:
+            pid_value = health.get("pid")
+            try:
+                pid = int(pid_value)
+            except (TypeError, ValueError):
+                pid = self._legacy_bridge_pid(settings.port)
+                if pid is None:
+                    raise RuntimeError("Image autosave bridge health response has no valid PID.")
+            if pid == os.getpid():
+                raise RuntimeError("Refusing to stop the Control Center process.")
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
         return self._wait_for_health(False, timeout_seconds)
 
     def restart(self, timeout_seconds: float = 10.0) -> ImageAutosaveStatus:
@@ -128,14 +140,19 @@ class ImageAutosaveControl:
         self.save_settings(settings)
         return self.restart()
 
-    def _health(self, settings: BridgeSettings) -> bool:
+    def _health_payload(self, settings: BridgeSettings) -> dict | None:
         url = f"http://{settings.host}:{settings.port}/health"
         try:
             with urlopen(url, timeout=0.8) as response:  # noqa: S310 - loopback only
                 payload = json.loads(response.read().decode("utf-8"))
-                return response.status == 200 and bool(payload.get("ok"))
+                if response.status == 200 and isinstance(payload, dict) and payload.get("ok"):
+                    return payload
         except Exception:
-            return False
+            pass
+        return None
+
+    def _health(self, settings: BridgeSettings) -> bool:
+        return self._health_payload(settings) is not None
 
     def _wait_for_health(self, expected: bool, timeout_seconds: float) -> ImageAutosaveStatus:
         deadline = time.monotonic() + max(0.5, timeout_seconds)
@@ -146,6 +163,35 @@ class ImageAutosaveControl:
             time.sleep(0.2)
         state = "healthy" if expected else "stopped"
         raise RuntimeError(f"Image autosave bridge did not become {state} in time.")
+
+    def _legacy_bridge_pid(self, port: int) -> int | None:
+        script = (
+            "$l = Get-NetTCPConnection -LocalPort " + str(int(port)) +
+            " -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; "
+            "if ($null -ne $l) { $p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $l.OwningProcess) -ErrorAction SilentlyContinue; "
+            "if ($null -ne $p) { [pscustomobject]@{ pid = [int]$l.OwningProcess; command_line = [string]$p.CommandLine } | ConvertTo-Json -Compress } }"
+        )
+        completed = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if completed.returncode != 0 or not completed.stdout.strip():
+            return None
+        try:
+            payload = json.loads(completed.stdout)
+            pid = int(payload.get("pid"))
+            command = str(payload.get("command_line") or "")
+        except (ValueError, TypeError, json.JSONDecodeError, AttributeError):
+            return None
+        if "image_autosave_bridge.py" not in command:
+            return None
+        return pid
 
     @staticmethod
     def _recent(value: str | None, *, seconds: float) -> bool:
@@ -159,36 +205,3 @@ class ImageAutosaveControl:
             return 0 <= age <= seconds
         except ValueError:
             return False
-
-    @staticmethod
-    def _run_powershell(script: str) -> str:
-        completed = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=15,
-            check=False,
-        )
-        if completed.returncode != 0:
-            raise RuntimeError((completed.stderr or completed.stdout).strip())
-        return completed.stdout.strip()
-
-    def _listener_pid(self, port: int) -> int | None:
-        output = self._run_powershell(
-            "$l = Get-NetTCPConnection -LocalPort "
-            f"{int(port)} -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1; "
-            "if ($null -ne $l) { [string]$l.OwningProcess }"
-        )
-        try:
-            return int(output.strip()) if output.strip() else None
-        except ValueError:
-            return None
-
-    def _process_command(self, pid: int) -> str:
-        return self._run_powershell(
-            "$p = Get-CimInstance Win32_Process -Filter \"ProcessId="
-            f"{int(pid)}\" -ErrorAction SilentlyContinue; "
-            "if ($null -ne $p) { [string]$p.CommandLine }"
-        )

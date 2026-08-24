@@ -175,6 +175,7 @@ class ImageAutosaveHandler(BaseHTTPRequestHandler):
                     "service": "wallerpapper-chatgpt-image-autosave",
                     "version": __version__,
                     "authentication": "required",
+                    "pid": os.getpid(),
                 },
             )
             return
