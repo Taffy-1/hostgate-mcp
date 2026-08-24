@@ -89,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
         _trace(f"smoke_language:{language}")
         expected_language = os.environ.get("LOCAL_MCP_EXPECT_LANGUAGE")
         valid = (
-            window.stack.count() == 6
+            window.stack.count() == 7
             and window.backend.project_root == project_root
             and (expected_language is None or language == expected_language)
         )

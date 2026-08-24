@@ -1,0 +1,37 @@
+body {
+  margin: 0;
+  min-width: 330px;
+  font-family: "Segoe UI", sans-serif;
+  background: #f5f6f8;
+  color: #20242a;
+}
+main { padding: 16px; }
+h1 { margin: 0 0 8px; font-size: 18px; }
+.status { margin: 0 0 14px; font-size: 13px; color: #5f6875; }
+.status.ok { color: #157347; font-weight: 600; }
+.status.bad { color: #a33a3a; font-weight: 600; }
+label { display: block; margin: 10px 0 6px; font-size: 13px; font-weight: 600; }
+.row { display: flex; align-items: center; justify-content: space-between; }
+.toggle-row { margin-bottom: 12px; }
+input[type="password"] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #cfd5dd;
+  border-radius: 6px;
+  background: white;
+}
+.actions { display: flex; gap: 8px; margin-top: 12px; }
+button {
+  flex: 1;
+  min-height: 34px;
+  border: 1px solid #c7ced8;
+  border-radius: 6px;
+  background: white;
+  cursor: pointer;
+}
+button:first-child { background: #20242a; color: white; border-color: #20242a; }
+dl { margin: 16px 0 0; border-top: 1px solid #dde1e7; padding-top: 10px; }
+dl div { display: grid; grid-template-columns: 72px 1fr; gap: 8px; margin: 6px 0; font-size: 12px; }
+dt { color: #6f7783; }
+dd { margin: 0; word-break: break-all; }

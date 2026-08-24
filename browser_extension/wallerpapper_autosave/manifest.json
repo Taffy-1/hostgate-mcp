@@ -1,14 +1,21 @@
 {
   "manifest_version": 3,
   "name": "WallerPapper ChatGPT Image Autosave",
-  "version": "0.1.0",
-  "description": "Automatically saves newly generated ChatGPT images to the local WallerPapper result directory through a localhost bridge.",
-  "permissions": [],
+  "version": "0.2.0",
+  "description": "Securely detects newly generated ChatGPT images and saves them through a localhost MCP bridge.",
+  "permissions": ["storage"],
   "host_permissions": [
     "https://chatgpt.com/*",
     "https://chat.openai.com/*",
     "http://127.0.0.1:17891/*"
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "WallerPapper Autosave",
+    "default_popup": "popup.html"
+  },
   "content_scripts": [
     {
       "matches": [

@@ -57,3 +57,8 @@ data/control_center/
 /dist/
 # Agent Runtime canonical task state
 data/agent_runtime/
+
+# Image autosave runtime / local extension packaging
+data/image_autosave/
+browser_extension/*.crx
+browser_extension/*.pem

@@ -1,5 +1,4 @@
 (() => {
-  const BRIDGE_URL = "http://127.0.0.1:17891/image";
   const GENERATED_IMAGE_SELECTOR = [
     'img[src*="/backend-api/estuary/content"]',
     'img[alt^="Generated image"]',
@@ -8,23 +7,24 @@
   const seen = new Set();
   const inFlight = new Set();
 
+  function sourceUrl(img) {
+    return img.currentSrc || img.src || "";
+  }
+
   function canonicalKey(img) {
-    const src = img.currentSrc || img.src || "";
+    const src = sourceUrl(img);
     if (!src) return "";
     try {
       const url = new URL(src, location.href);
-      const fileId = url.searchParams.get("id");
-      return fileId || url.href;
+      return url.searchParams.get("id") || url.href;
     } catch {
       return src;
     }
   }
 
-  function fileIdFromImage(img) {
-    const src = img.currentSrc || img.src || "";
+  function fileIdFromUrl(src) {
     try {
-      const url = new URL(src, location.href);
-      return url.searchParams.get("id") || "";
+      return new URL(src, location.href).searchParams.get("id") || "";
     } catch {
       return "";
     }
@@ -34,53 +34,47 @@
     return img.complete && img.naturalWidth > 0 && img.naturalHeight > 0;
   }
 
-  async function saveImage(img) {
+  async function captureImage(img) {
     const key = canonicalKey(img);
-    if (!key || seen.has(key) || inFlight.has(key) || !isReady(img)) {
-      return;
-    }
+    if (!key || seen.has(key) || inFlight.has(key) || !isReady(img)) return;
 
     inFlight.add(key);
     try {
-      const sourceUrl = img.currentSrc || img.src;
-      const response = await fetch(sourceUrl, {
+      const src = sourceUrl(img);
+      const response = await fetch(src, {
         credentials: "include",
         cache: "no-store",
       });
       if (!response.ok) {
         throw new Error(`image fetch failed: HTTP ${response.status}`);
       }
-
       const blob = await response.blob();
       if (!blob.type.startsWith("image/")) {
         throw new Error(`unexpected content type: ${blob.type || "unknown"}`);
       }
-
-      const headers = {
-        "Content-Type": blob.type || "application/octet-stream",
-        "X-WallerPapper-Source-Url": sourceUrl,
-      };
-      const fileId = fileIdFromImage(img);
-      if (fileId) {
-        headers["X-WallerPapper-File-Id"] = fileId;
-      }
-
-      const saveResponse = await fetch(BRIDGE_URL, {
-        method: "POST",
-        headers,
-        body: blob,
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(reader.error || new Error("FileReader failed"));
+        reader.readAsDataURL(blob);
       });
-      const result = await saveResponse.json().catch(() => ({}));
-      if (!saveResponse.ok || !result.ok) {
-        throw new Error(
-          `local save failed: HTTP ${saveResponse.status} ${JSON.stringify(result)}`,
-        );
+      const result = await chrome.runtime.sendMessage({
+        type: "capture-image",
+        payload: {
+          dataUrl,
+          mimeType: blob.type,
+          fileId: fileIdFromUrl(src),
+          sourceUrl: src,
+          pageUrl: location.href,
+        },
+      });
+      if (!result?.ok) {
+        throw new Error(result?.error || "background save failed");
       }
-
       seen.add(key);
-      console.info("[WallerPapper Autosave] saved", result.saved_path);
+      console.info("[WallerPapper Autosave] saved", result.savedPath);
     } catch (error) {
-      console.warn("[WallerPapper Autosave] save failed", error);
+      console.warn("[WallerPapper Autosave] capture failed", error);
     } finally {
       inFlight.delete(key);
     }
@@ -88,16 +82,12 @@
 
   function processImage(img) {
     const key = canonicalKey(img);
-    if (!key || seen.has(key) || inFlight.has(key)) {
-      return;
-    }
-
+    if (!key || seen.has(key) || inFlight.has(key)) return;
     if (isReady(img)) {
-      void saveImage(img);
+      void captureImage(img);
       return;
     }
-
-    img.addEventListener("load", () => void saveImage(img), { once: true });
+    img.addEventListener("load", () => void captureImage(img), { once: true });
   }
 
   function scan(root = document) {
@@ -110,9 +100,6 @@
     root.querySelectorAll?.(GENERATED_IMAGE_SELECTOR).forEach(processImage);
   }
 
-  // Existing images are intentionally marked as seen on startup. The MVP should
-  // only persist images generated after the extension is loaded, avoiding a
-  // surprise bulk-download of conversation history.
   document.querySelectorAll(GENERATED_IMAGE_SELECTOR).forEach((img) => {
     const key = canonicalKey(img);
     if (key) seen.add(key);
@@ -120,13 +107,13 @@
 
   const observer = new MutationObserver((mutations) => {
     for (const mutation of mutations) {
-      for (const node of mutation.addedNodes) {
-        scan(node);
-      }
-      if (mutation.type === "attributes" && mutation.target instanceof HTMLImageElement) {
-        if (mutation.target.matches(GENERATED_IMAGE_SELECTOR)) {
-          processImage(mutation.target);
-        }
+      for (const node of mutation.addedNodes) scan(node);
+      if (
+        mutation.type === "attributes" &&
+        mutation.target instanceof HTMLImageElement &&
+        mutation.target.matches(GENERATED_IMAGE_SELECTOR)
+      ) {
+        processImage(mutation.target);
       }
     }
   });
@@ -138,5 +125,12 @@
     attributeFilter: ["src", "alt"],
   });
 
-  console.info("[WallerPapper Autosave] watching for newly generated ChatGPT images");
+  const heartbeat = () => chrome.runtime.sendMessage({
+    type: "page-heartbeat",
+    payload: { pageUrl: location.href },
+  }).catch(() => {});
+  heartbeat();
+  setInterval(heartbeat, 20000);
+
+  console.info("[WallerPapper Autosave] detector active");
 })();

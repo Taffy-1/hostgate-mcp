@@ -50,6 +50,7 @@ from control_center.pages.diagnostics_page import DiagnosticsPage
 from control_center.pages.permissions_page import PermissionsPage
 from control_center.pages.policy_page import PolicyPage
 from control_center.pages.service_page import ServicePage
+from control_center.pages.image_autosave_page import ImageAutosavePage
 
 
 class MainWindow(QMainWindow):
@@ -86,6 +87,8 @@ class MainWindow(QMainWindow):
         _trace("after_diagnostics")
         audit_page = AuditPage(self.backend)
         _trace("after_audit")
+        image_autosave_page = ImageAutosavePage(self.backend)
+        _trace("after_image_autosave")
         self.pages = [
             ("nav.service", service_page),
             ("nav.agent_tasks", agent_tasks_page),
@@ -94,6 +97,7 @@ class MainWindow(QMainWindow):
             ("nav.policy", policy_page),
             ("nav.diagnostics", diagnostics_page),
             ("nav.audit", audit_page),
+            ("nav.image_autosave", image_autosave_page),
         ]
         for nav_key, page in self.pages:
             item = QListWidgetItem(tr(nav_key))
