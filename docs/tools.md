@@ -145,3 +145,8 @@ V1.5-E 不注册以下内部能力：
 当 Agent Runtime workspace 或 verification control-plane 未配置时，旧 29 个 Tool 和 MCP 服务仍可正常启动；Agent context 会显式返回 capability unavailable，并移除对应 `next_actions`。
 
 V1.5-E 冻结 surface：MCPServer `45` tools，其中 `16` 个名称以 `agent_` 开头。
+
+
+## Development Extension: Desktop Observation
+
+开发树额外注册 9 个桌面 Tool。只读工具包括 `desktop_monitors`、`desktop_cursor_position`、`desktop_status`、`desktop_screenshot`、`desktop_windows`、`desktop_foreground_window`；非只读工具包括 `desktop_control`、`desktop_activate_window` 与 `desktop_set_window_bounds`。`desktop_control` 每次调用只执行一个有界鼠标/键盘动作；`desktop_activate_window` 按 HWND 或唯一标题选择器切换前台窗口并验证结果；`desktop_set_window_bounds` 使用 Win32 `SetWindowPos` 原子设置窗口外部矩形并通过 `GetWindowRect` 复核。三者均写入统一 mutation audit。使用缩放截图坐标时必须同时传入 `source_width` / `source_height`。窗口枚举/激活/几何修改基于 Win32 `ctypes`，不增加基础依赖。这些开发扩展不改变稳定版 V1.5.0 的历史冻结说明；详见 `docs/desktop-runtime.md`。

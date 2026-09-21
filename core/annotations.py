@@ -29,3 +29,11 @@ EXEC_LOCAL_PROCESS = ToolAnnotations(
     idempotent_hint=False,
     open_world_hint=False,
 )
+
+
+DESKTOP_INPUT = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=True,
+    idempotent_hint=False,
+    open_world_hint=False,
+)

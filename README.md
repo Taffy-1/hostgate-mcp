@@ -97,3 +97,8 @@ V1.5.0 冻结验收：完整 `tests/` 采用无重叠分片覆盖，`643 passed,
 - `docs/architecture.md`：V1.3 架构和安全模型。
 - `docs/control_center.md`：V1.4 Control Center、双语、诊断与 Windows EXE 发行说明。
 - `logs/CHANGELOG.md`：稳定版本与开发变化。
+
+
+## Desktop Runtime（开发中）
+
+当前开发树已加入 4 个只读桌面观察 Tool：`desktop_monitors`、`desktop_cursor_position`、`desktop_status`、`desktop_screenshot`，并新增 1 个受审计动作 Tool：`desktop_control`。动作层支持 move/click/drag/scroll/type/key/hotkey/stop/clear_stop，继续使用 `core/desktop.py` 的坐标映射、PyAutoGUI failsafe 与统一 mutation audit。设计与安全边界详见 `docs/desktop-runtime.md`。

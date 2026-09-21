@@ -6,6 +6,9 @@ from .search import register_search_tools
 from .tabular import register_tabular_tools
 from .pdf import register_pdf_tools
 from .images import register_image_tools
+from .desktop_observe import register_desktop_observation_tools
+from .desktop_control import register_desktop_control_tools
+from .desktop_windows import register_desktop_window_tools
 from .pytorch import register_pytorch_tools
 from .write import register_write_tools
 from .file_ops import register_file_operation_tools
@@ -47,6 +50,19 @@ def register_all_tools(
     register_image_tools(
         mcp,
         permissions,
+    )
+
+    desktop_service = register_desktop_observation_tools(
+        mcp,
+    )
+
+    register_desktop_control_tools(
+        mcp,
+        service=desktop_service,
+    )
+
+    register_desktop_window_tools(
+        mcp,
     )
 
     register_pytorch_tools(
