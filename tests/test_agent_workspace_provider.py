@@ -329,7 +329,7 @@ def test_cleanup_removes_clean_terminal_workspace_and_revokes_capability(tmp_pat
     assert cleaned.capability.status is CapabilityStatus.REVOKED
 
 
-def test_dirty_cleanup_fails_and_retains_read_only_review(tmp_path):
+def test_dirty_cleanup_removes_terminal_workspace_and_revokes_capability(tmp_path):
     source = _repo(tmp_path)
     store, engine, task = _runtime(tmp_path)
     provider, _, _ = _provider(tmp_path, engine)
@@ -344,6 +344,10 @@ def test_dirty_cleanup_fails_and_retains_read_only_review(tmp_path):
         "workspace edit\n",
         encoding="utf-8",
     )
+    (prepared.workspace.workspace_path / "untracked.txt").write_text(
+        "probe\n",
+        encoding="utf-8",
+    )
     store.transition_task(
         task_id=task.task_id,
         target_status=TaskStatus.CANCELLED,
@@ -351,13 +355,11 @@ def test_dirty_cleanup_fails_and_retains_read_only_review(tmp_path):
         operation_id="cancel",
     )
 
-    with pytest.raises(Exception):
-        provider.cleanup(task_id=task.task_id, operation_id="cleanup")
+    cleaned = provider.cleanup(task_id=task.task_id, operation_id="cleanup")
 
-    retained = provider.get_workspace(task.task_id)
-    assert retained.status is WorkspaceStatus.READ_ONLY_REVIEW
-    assert retained.workspace_path.exists()
-    assert provider.capability(task.task_id).status is CapabilityStatus.READ_ONLY
+    assert cleaned.workspace.status is WorkspaceStatus.REMOVED
+    assert cleaned.workspace.workspace_path.exists() is False
+    assert cleaned.capability.status is CapabilityStatus.REVOKED
 
 
 def test_public_factory_builds_provider_from_validated_policies(tmp_path):

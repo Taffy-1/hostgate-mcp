@@ -147,6 +147,8 @@ V1.5-E 不注册以下内部能力：
 V1.5-E 冻结 surface：MCPServer `45` tools，其中 `16` 个名称以 `agent_` 开头。
 
 
-## Development Extension: Desktop Observation
+## Development Extension: Desktop Runtime
 
-开发树额外注册 9 个桌面 Tool。只读工具包括 `desktop_monitors`、`desktop_cursor_position`、`desktop_status`、`desktop_screenshot`、`desktop_windows`、`desktop_foreground_window`；非只读工具包括 `desktop_control`、`desktop_activate_window` 与 `desktop_set_window_bounds`。`desktop_control` 每次调用只执行一个有界鼠标/键盘动作；`desktop_activate_window` 按 HWND 或唯一标题选择器切换前台窗口并验证结果；`desktop_set_window_bounds` 使用 Win32 `SetWindowPos` 原子设置窗口外部矩形并通过 `GetWindowRect` 复核。三者均写入统一 mutation audit。使用缩放截图坐标时必须同时传入 `source_width` / `source_height`。窗口枚举/激活/几何修改基于 Win32 `ctypes`，不增加基础依赖。这些开发扩展不改变稳定版 V1.5.0 的历史冻结说明；详见 `docs/desktop-runtime.md`。
+开发树额外注册 13 个桌面 Tool。只读工具包括 `desktop_monitors`、`desktop_cursor_position`、`desktop_status`、`desktop_screenshot`、`desktop_windows`、`desktop_foreground_window`、`desktop_ui_tree`、`desktop_find_controls`；非只读工具包括 `desktop_control`、`desktop_activate_window`、`desktop_set_window_bounds`、`desktop_invoke_control`、`desktop_set_value`。
+
+`desktop_ui_tree` 使用 `max_depth` / `max_nodes` 硬边界返回指定 HWND 的 UIA 控件树；`desktop_find_controls` 可按 `name`、`control_type`、`automation_id` 检索并限制结果数。UIA mutation 必须唯一命中目标，歧义时 fail closed，并只使用 UIA Invoke/Value pattern，不在工具内部静默退化成像素点击。所有桌面 mutation 写入统一 mutation audit；Value 文本不作为 audit 明文保存。UIA adapter 在首次调用时 lazy-load `pywinauto`，但 `pywinauto` 已进入基础依赖并由 `uv.lock` 固定。`desktop_control` 额外支持 focused `set_value`：它明确整值替换并读后验证；`type` 只在 focused UIA Value 为空时使用 ValuePattern，否则保留键盘派发语义。截图/鼠标 fallback 仍由 Agent 层显式选择。这些开发扩展不改变稳定版 V1.5.0 的历史冻结说明；详见 `docs/desktop-runtime.md`。

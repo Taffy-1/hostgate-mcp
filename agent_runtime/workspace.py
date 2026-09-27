@@ -88,6 +88,14 @@ class WorkspaceSecurity:
 
     PROVIDER_GIT_WORKTREE = "git-worktree"
 
+    # Keep the generated worktree directory short.  The source repository can
+    # contain deeply nested files, and the worktree path is prepended to every
+    # checkout path on Windows.  A long task id here can therefore make an
+    # otherwise valid repository fail during `git worktree add` with a
+    # MAX_PATH-related checkout error.
+    _WORKSPACE_NAME_PREFIX_LENGTH = 17
+    _WORKSPACE_NONCE_LENGTH = 11
+
     def __init__(self, workspace_root: str | Path) -> None:
         root = normalize_path(str(workspace_root))
         if not root.exists() or not root.is_dir():
@@ -128,7 +136,10 @@ class WorkspaceSecurity:
         safe = re.sub(r"[^A-Za-z0-9_-]+", "-", task_value).strip("-_")
         if not safe:
             safe = "task"
-        name = f"{safe[:48]}-{uuid4().hex[:10]}"
+        name = (
+            f"{safe[:self._WORKSPACE_NAME_PREFIX_LENGTH]}-"
+            f"{uuid4().hex[:self._WORKSPACE_NONCE_LENGTH]}"
+        )
         candidate = self.workspace_root / name
         self.validate_allocated_workspace_path(candidate)
         return candidate

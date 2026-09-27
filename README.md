@@ -101,4 +101,4 @@ V1.5.0 冻结验收：完整 `tests/` 采用无重叠分片覆盖，`643 passed,
 
 ## Desktop Runtime（开发中）
 
-当前开发树已加入 4 个只读桌面观察 Tool：`desktop_monitors`、`desktop_cursor_position`、`desktop_status`、`desktop_screenshot`，并新增 1 个受审计动作 Tool：`desktop_control`。动作层支持 move/click/drag/scroll/type/key/hotkey/stop/clear_stop，继续使用 `core/desktop.py` 的坐标映射、PyAutoGUI failsafe 与统一 mutation audit。设计与安全边界详见 `docs/desktop-runtime.md`。
+当前开发树共注册 13 个桌面 Tool：8 个只读工具覆盖显示器/截图/状态、顶层窗口以及 UIA 控件树与控件检索；5 个非只读工具覆盖键鼠输入、窗口激活/几何修改以及 UIA Invoke/Value pattern。UIA 选择器必须唯一，歧义时 fail closed；所有桌面 mutation 进入统一 audit。UIA 后端采用 lazy-loaded pywinauto adapter；`pywinauto` 已进入基础依赖并由 `uv.lock` 固定，因此标准部署无需额外安装。`desktop_control` 还支持 focused `set_value` 整值替换并读后验证，`type` 仅在 focused UIA Value 为空时使用 ValuePattern，否则保持键盘派发语义。设计、安全边界与 vision fallback 关系详见 `docs/desktop-runtime.md`。

@@ -335,7 +335,7 @@ def test_protocol_full_pevc_loop_completes_without_touching_source(tmp_path):
     assert (source / "app.py").read_text(encoding="utf-8") == "value = 1\n"
 
 
-def test_protocol_exposes_and_executes_clean_terminal_workspace_cleanup(tmp_path):
+def test_protocol_exposes_and_executes_dirty_terminal_workspace_cleanup(tmp_path):
     source, _, protocol = _protocol(tmp_path, with_verifier=False)
     created = protocol.create_task(objective="cleanup", operation_id="create-cleanup")
     task_id = created["context"]["task"]["task_id"]
@@ -351,9 +351,28 @@ def test_protocol_exposes_and_executes_clean_terminal_workspace_cleanup(tmp_path
         operation_id="workspace-cleanup",
         source_root=str(source),
     )
-    cancelled = protocol.step_action(
+    started = protocol.step_action(
         task_id=task_id,
         expected_state_version=opened["context"]["cursor"]["state_version"],
+        operation_id="start-cleanup-step",
+        action="start_next_step",
+    )
+    patched = protocol.workspace_patch(
+        task_id=task_id,
+        expected_state_version=started["context"]["cursor"]["state_version"],
+        operation_id="dirty-cleanup-workspace",
+        patches=(
+            {
+                "relative_path": "cleanup-probe.txt",
+                "action": "CREATE",
+                "new_text": "dirty managed workspace\n",
+            },
+        ),
+    )
+    assert "cleanup-probe.txt" in protocol.workspace_diff(task_id=task_id)["result"]["diff"]
+    cancelled = protocol.step_action(
+        task_id=task_id,
+        expected_state_version=patched["context"]["cursor"]["state_version"],
         operation_id="cancel-cleanup",
         action="cancel",
     )

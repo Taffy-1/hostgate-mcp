@@ -208,3 +208,21 @@ def test_worktree_remove_refuses_dirty_workspace_by_default(tmp_path):
     assert target.exists()
     _run_git(target, "restore", "file.txt")
     backend.worktree_remove(source_root=repo, workspace_path=target)
+
+
+def test_worktree_remove_force_removes_dirty_workspace(tmp_path):
+    repo = _repo(tmp_path)
+    target = tmp_path / "managed" / "dirty-force"
+    target.parent.mkdir()
+    backend = _backend()
+    backend.worktree_add(source_root=repo, workspace_path=target)
+    (target / "file.txt").write_text("workspace change\n", encoding="utf-8")
+    (target / "untracked.txt").write_text("probe\n", encoding="utf-8")
+
+    backend.worktree_remove(
+        source_root=repo,
+        workspace_path=target,
+        force=True,
+    )
+
+    assert target.exists() is False

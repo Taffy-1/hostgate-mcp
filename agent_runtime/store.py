@@ -125,6 +125,7 @@ class AgentRuntimeStore:
             max_items=100,
             max_chars=2000,
         )
+        self._validate_completion_criteria_contract(completion_value)
 
         request_payload = {
             "operation_type": CREATE_TASK_OPERATION,
@@ -886,6 +887,55 @@ class AgentRuntimeStore:
                 f"{field} contains duplicate entries."
             )
         return normalized
+
+    @classmethod
+    def _validate_completion_criteria_contract(
+        cls,
+        values: tuple[str, ...],
+    ) -> None:
+        terminal_terms = {
+            "terminal",
+            "complete",
+            "completed",
+            "completion",
+            "finish",
+            "finished",
+            "finalize",
+            "finalized",
+            "cancel",
+            "cancelled",
+            "canceled",
+            "failed",
+            "failure",
+        }
+        punctuation = ".,:;!?()[]{}<>\"'`"
+        chinese_markers = (
+            "任务达到终态",
+            "任务进入终态",
+            "任务完成",
+            "完成任务",
+            "任务已完成",
+            "任务取消",
+            "任务被取消",
+            "任务失败",
+        )
+        for criterion in values:
+            folded = criterion.casefold()
+            words = {
+                part.strip(punctuation)
+                for part in folded.replace("-", " ").replace("_", " ").split()
+                if part.strip(punctuation)
+            }
+            self_referential = (
+                ("task" in words and bool(words & terminal_terms))
+                or any(marker in criterion for marker in chinese_markers)
+            )
+            if self_referential:
+                raise AgentRuntimeValidationError(
+                    "completion_criteria must describe evidence observable "
+                    "before task completion; self-referential terminal-state "
+                    f"criterion is not allowed: {criterion!r}"
+                )
 
     @staticmethod
     def _validate_state_version(value: int) -> int:

@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import threading
 import time
 from typing import Any, Mapping
 from uuid import uuid4
@@ -79,6 +80,13 @@ class VerificationRecoveryResult:
     detail: str
 
 
+@dataclass(slots=True)
+class _LiveVerification:
+    request_digest: str
+    done: threading.Event
+    error: BaseException | None = None
+
+
 class VerificationEngine:
     """Run fixed, named verification profiles inside a managed workspace.
 
@@ -111,6 +119,8 @@ class VerificationEngine:
         self.config = verification_config
         self.execution_config = execution_config
         self.audit = audit or create_default_mutation_audit_logger()
+        self._live_lock = threading.RLock()
+        self._live_verifications: dict[str, _LiveVerification] = {}
         self._executables: dict[str, Path] = {}
         trusted_path_dirs: list[Path] = []
         seen_trusted_dirs: set[str] = set()
@@ -169,33 +179,69 @@ class VerificationEngine:
             }
         )
 
-        replay = self._lookup_replay(
+        live, owner = self._claim_live_verification(
             operation_id=operation_value,
+            request_digest=request_digest,
+        )
+        if not owner:
+            return self._join_live_verification(
+                live=live,
+                operation_id=operation_value,
+                request_digest=request_digest,
+            )
+
+        try:
+            return self._run_profile_owned(
+                task_id=task_value,
+                expected_state_version=expected,
+                operation_id=operation_value,
+                request_digest=request_digest,
+                profile=profile_value,
+                executable=executable,
+            )
+        except BaseException as exc:
+            live.error = exc
+            raise
+        finally:
+            self._release_live_verification(operation_value, live)
+
+    def _run_profile_owned(
+        self,
+        *,
+        task_id: str,
+        expected_state_version: int,
+        operation_id: str,
+        request_digest: str,
+        profile: VerificationProfile,
+        executable: Path,
+    ) -> VerificationRunResult:
+        replay = self._lookup_replay(
+            operation_id=operation_id,
             request_digest=request_digest,
         )
         if replay is not None:
             return self._result_from_payload(
                 replay,
-                operation_id=operation_value,
+                operation_id=operation_id,
                 replayed=True,
             )
 
-        workspace = self.provider.validate_identity(task_value)
-        capability = self.provider.capability(task_value)
+        workspace = self.provider.validate_identity(task_id)
+        capability = self.provider.capability(task_id)
         cwd = self.provider.security.require_exec_cwd(
             capability,
             workspace.workspace_path,
         )
-        argv = [str(executable), *profile_value.args]
+        argv = [str(executable), *profile.args]
         argv_digest = self._argv_digest(argv)
         started_at = self._utc_now()
 
         execution_state_version, step_id = self._begin_verification_operation(
-            task_id=task_value,
-            expected_state_version=expected,
-            operation_id=operation_value,
+            task_id=task_id,
+            expected_state_version=expected_state_version,
+            operation_id=operation_id,
             request_digest=request_digest,
-            profile=profile_value,
+            profile=profile,
             executable=executable,
             argv_digest=argv_digest,
             cwd=cwd,
@@ -204,7 +250,7 @@ class VerificationEngine:
         )
 
         event_id = self.audit.new_event_id()
-        audit_operation = f"agent_verify:{profile_value.name}"
+        audit_operation = f"agent_verify:{profile.name}"
         self.audit.record_attempt(
             event_id=event_id,
             operation=audit_operation,
@@ -220,8 +266,8 @@ class VerificationEngine:
             process_result = run_bounded_process(
                 argv,
                 cwd=str(cwd),
-                timeout=profile_value.timeout,
-                max_output_chars=profile_value.max_output_chars,
+                timeout=profile.timeout,
+                max_output_chars=profile.max_output_chars,
                 env=self._minimal_environment(executable),
             )
         except ProcessTimeoutError as exc:
@@ -276,8 +322,8 @@ class VerificationEngine:
 
         if process_error is not None and not timed_out:
             self._fail_execution_operation(
-                task_id=task_value,
-                operation_id=operation_value,
+                task_id=task_id,
+                operation_id=operation_id,
                 execution_state_version=execution_state_version,
                 step_id=step_id,
                 error=process_error,
@@ -286,17 +332,14 @@ class VerificationEngine:
                 f"Verification process infrastructure failed: {process_error}"
             ) from process_error
 
-        passed = (
-            not timed_out
-            and return_code == 0
-        )
+        passed = not timed_out and return_code == 0
         return self._finalize_result(
-            task_id=task_value,
-            operation_id=operation_value,
+            task_id=task_id,
+            operation_id=operation_id,
             request_digest=request_digest,
             execution_state_version=execution_state_version,
             step_id=step_id,
-            profile=profile_value,
+            profile=profile,
             executable=executable,
             argv_digest=argv_digest,
             cwd=cwd,
@@ -310,6 +353,65 @@ class VerificationEngine:
             duration_ms=duration_ms,
             output_truncated=output_truncated,
         )
+
+    def _claim_live_verification(
+        self,
+        *,
+        operation_id: str,
+        request_digest: str,
+    ) -> tuple[_LiveVerification, bool]:
+        with self._live_lock:
+            existing = self._live_verifications.get(operation_id)
+            if existing is not None:
+                if existing.request_digest != request_digest:
+                    raise IdempotencyConflictError(operation_id)
+                return existing, False
+            live = _LiveVerification(
+                request_digest=request_digest,
+                done=threading.Event(),
+            )
+            self._live_verifications[operation_id] = live
+            return live, True
+
+    def _join_live_verification(
+        self,
+        *,
+        live: _LiveVerification,
+        operation_id: str,
+        request_digest: str,
+    ) -> VerificationRunResult:
+        live.done.wait()
+        try:
+            replay = self._lookup_replay(
+                operation_id=operation_id,
+                request_digest=request_digest,
+            )
+        except OperationInProgressError:
+            if live.error is not None:
+                raise live.error
+            raise
+        if replay is not None:
+            return self._result_from_payload(
+                replay,
+                operation_id=operation_id,
+                replayed=True,
+            )
+        if live.error is not None:
+            raise live.error
+        raise AgentRuntimeDatabaseError(
+            "Joined verification completed without a persistent operation result."
+        )
+
+    def _release_live_verification(
+        self,
+        operation_id: str,
+        live: _LiveVerification,
+    ) -> None:
+        live.done.set()
+        with self._live_lock:
+            current = self._live_verifications.get(operation_id)
+            if current is live:
+                del self._live_verifications[operation_id]
 
     def recover_interrupted_verifications(
         self,

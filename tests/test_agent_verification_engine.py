@@ -4,6 +4,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -424,6 +425,80 @@ def test_verification_operation_replay_does_not_run_twice(tmp_path):
         if item.evidence_type.value == "VERIFICATION_RESULT"
     ]
     assert len(evidence) == 1
+
+
+def test_live_same_operation_retry_joins_one_execution(
+    tmp_path,
+    monkeypatch,
+):
+    from agent_runtime.errors import IdempotencyConflictError
+
+    _, _, _, _, verifier, task = _runtime(tmp_path)
+    process_started = threading.Event()
+    release_process = threading.Event()
+    process_calls: list[int] = []
+    results = []
+    errors: list[BaseException] = []
+
+    def fake_run(*args, **kwargs):
+        process_calls.append(1)
+        process_started.set()
+        assert release_process.wait(timeout=5)
+        return ProcessRunResult(
+            return_code=0,
+            stdout="joined-ok\n",
+            stderr="",
+            duration_ms=10,
+            output_truncated=False,
+        )
+
+    monkeypatch.setattr(
+        "agent_runtime.verification_engine.run_bounded_process",
+        fake_run,
+    )
+
+    request = dict(
+        task_id=task.task_id,
+        expected_state_version=task.state_version,
+        operation_id="verify-live-join",
+        profile="pass",
+    )
+
+    def call_verifier():
+        try:
+            results.append(verifier.run_profile(**request))
+        except BaseException as exc:
+            errors.append(exc)
+
+    owner = threading.Thread(target=call_verifier)
+    owner.start()
+    assert process_started.wait(timeout=5)
+
+    with pytest.raises(IdempotencyConflictError):
+        verifier.run_profile(
+            task_id=task.task_id,
+            expected_state_version=task.state_version,
+            operation_id="verify-live-join",
+            profile="cwd",
+        )
+
+    joiner = threading.Thread(target=call_verifier)
+    joiner.start()
+    time.sleep(0.05)
+    assert joiner.is_alive()
+    assert len(process_calls) == 1
+
+    release_process.set()
+    owner.join(timeout=5)
+    joiner.join(timeout=5)
+
+    assert owner.is_alive() is False
+    assert joiner.is_alive() is False
+    assert errors == []
+    assert len(process_calls) == 1
+    assert len(results) == 2
+    assert sorted(result.replayed for result in results) == [False, True]
+    assert results[0].evidence_id == results[1].evidence_id
 
 
 def test_timeout_is_fail_evidence_and_process_tree_is_cleaned(tmp_path):

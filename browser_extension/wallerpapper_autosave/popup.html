@@ -3,31 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>WallerPapper Autosave</title>
+  <title>WallerPaper 浏览器助手</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <main>
-    <h1>WallerPapper Autosave</h1>
-    <p id="connection" class="status">正在读取状态…</p>
+    <h1>WallerPaper 浏览器助手</h1>
+    <p id="connection" class="status">正在检测…</p>
 
     <label class="row toggle-row">
-      <span>自动保存</span>
+      <span>自动接收图片</span>
       <input id="enabled" type="checkbox">
     </label>
 
-    <label for="token">配对 Token</label>
-    <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="从 MCP Control Center 复制">
-
     <div class="actions">
-      <button id="save" type="button">保存并测试</button>
-      <button id="test" type="button">测试连接</button>
+      <button id="test" type="button">检测连接</button>
     </div>
 
     <dl>
       <div><dt>最近保存</dt><dd id="last-save">—</dd></div>
       <div><dt>文件</dt><dd id="last-path">—</dd></div>
       <div><dt>尺寸</dt><dd id="last-dimensions">—</dd></div>
+      <div><dt>自动提交</dt><dd id="dispatch-state">—</dd></div>
       <div><dt>错误</dt><dd id="last-error">—</dd></div>
     </dl>
   </main>

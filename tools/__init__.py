@@ -9,12 +9,13 @@ from .images import register_image_tools
 from .desktop_observe import register_desktop_observation_tools
 from .desktop_control import register_desktop_control_tools
 from .desktop_windows import register_desktop_window_tools
+from .desktop_ui import register_desktop_ui_tools
 from .pytorch import register_pytorch_tools
 from .write import register_write_tools
 from .file_ops import register_file_operation_tools
 from .exec_tools import register_exec_tools
 from .agent import register_agent_tools
-from .widget_probe import register_widget_probe_tools
+from .widget_probe import register_widget_probe_app, register_widget_probe_tools
 
 
 def register_all_tools(
@@ -62,6 +63,10 @@ def register_all_tools(
     )
 
     register_desktop_window_tools(
+        mcp,
+    )
+
+    register_desktop_ui_tools(
         mcp,
     )
 

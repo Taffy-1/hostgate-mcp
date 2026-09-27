@@ -6,6 +6,7 @@ import pytest
 
 from agent_runtime import (
     AgentRuntimeStore,
+    AgentRuntimeValidationError,
     ClarificationPolicy,
     IdempotencyConflictError,
     InvalidTransitionError,
@@ -110,6 +111,30 @@ def test_create_task_persists_draft_state_budget_and_event(tmp_path):
     assert len(events) == 1
     assert events[0].sequence == 1
     assert events[0].event_type is EventType.TASK_CREATED
+
+
+@pytest.mark.parametrize(
+    "criterion",
+    (
+        "Task reaches terminal completion",
+        "任务达到终态",
+    ),
+)
+def test_create_task_rejects_self_referential_terminal_completion_criterion(
+    tmp_path,
+    criterion,
+):
+    store = _store(tmp_path)
+
+    with pytest.raises(
+        AgentRuntimeValidationError,
+        match="self-referential terminal-state",
+    ):
+        store.create_task(
+            objective="Validate the completion contract.",
+            operation_id=f"reject-terminal-{criterion}",
+            completion_criteria=(criterion,),
+        )
 
 
 def test_create_task_same_operation_replays_without_duplicate_rows(tmp_path):

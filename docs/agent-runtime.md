@@ -463,7 +463,7 @@ V1.5-A 当前可以作为独立状态内核冻结：它已经能表达“计划 
 - verification 第一次运行时原子推进 current Step `EXECUTING → VERIFYING` 并写 `IN_PROGRESS` operation journal；同一 Task 同时只允许一个 verification external operation。
 - 正常 exit code 0 生成 PASS evidence；non-zero/timeout 生成真实 FAIL evidence；process infrastructure error 不伪造成 FAIL evidence，而是 fail-closed BLOCK Task。
 - evidence 保存 profile、exact executable path、argv digest、workspace/cwd identity、start/end time、exit code、timeout、bounded output/digest 与 PASS/FAIL。
-- transport retry 使用 operation idempotency；same id + same request replay 原结果，same id + different profile/config fingerprint 冲突。
+- transport retry 使用 operation idempotency；已完成 operation 的 same id + same request 直接 replay 原结果；同一服务进程内若原 verification 仍在运行，same id + same request 会 join live run、等待其持久化结果后以 replay 返回，不会启动第二个 process；same id + different request/profile/config fingerprint 仍冲突。
 - Task/Step 在 process 执行期间发生 state drift 时，结果不被接纳为 evidence，并 BLOCK 等待 reconciliation。
 - crash 后遗留 `verification_run IN_PROGRESS` 不自动 replay，统一标记 FAILED 并 `BLOCKED(verification_interrupted)`。
 - `VERIFYING → REVIEWING` 现在要求所有 required profile 的最新结果为 PASS；同 profile 的后续 FAIL 会覆盖历史 PASS。
@@ -538,7 +538,7 @@ V1.5-D 当前满足 Verification Engine 冻结条件：
 4. PASS/FAIL 只能由真实 process result 生成；generic evidence API 仍不向模型暴露。
 5. non-zero 与 timeout 都产生 FAIL evidence；infrastructure failure/state drift/interrupted execution 不伪造验证结论，而是进入 BLOCK/reconcile。
 6. output/time/process-tree 均有边界，timeout 动态测试已证明 descendant process 被清理。
-7. verification external operation 具有 state_version、operation idempotency、single-IN_PROGRESS 与 restart recovery 语义。
+7. verification external operation 具有 state_version、operation idempotency、single-IN_PROGRESS 与 restart recovery 语义；同进程 identical retry join live run，服务重启后的 orphan IN_PROGRESS 仍走保守 interrupted recovery，二者边界明确。
 8. required verification 使用最新 profile result；历史 PASS 不能覆盖后续 FAIL，未全部 PASS 不能进入 REVIEWING。
 9. 本阶段没有加入 generic shell、PTY、runtime args、automatic retry、commit/merge/push 或 MCP Agent protocol。
 

@@ -195,6 +195,18 @@ def test_allocated_workspace_path_is_runtime_generated_and_contained(tmp_path):
     assert not path.exists()
 
 
+def test_allocated_workspace_path_keeps_long_task_ids_bounded(tmp_path):
+    workspace_root = tmp_path / "workspaces"
+    workspace_root.mkdir()
+    security = WorkspaceSecurity(workspace_root)
+
+    path = security.allocate_workspace_path("task_" + "x" * 180)
+
+    assert path.parent == workspace_root.resolve()
+    assert len(path.name) <= 29
+    assert not path.exists()
+
+
 def test_workspace_allocation_rejects_escape(tmp_path):
     workspace_root = tmp_path / "workspaces"
     workspace_root.mkdir()

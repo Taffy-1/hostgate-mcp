@@ -430,6 +430,7 @@ class GitWorktreeProvider(WorkspaceRecoveryMixin):
             self.git.worktree_remove(
                 source_root=workspace.source_repo_root,
                 workspace_path=workspace.workspace_path,
+                force=True,
             )
         except Exception as exc:
             with self.store._transaction() as db:

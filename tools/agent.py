@@ -49,7 +49,10 @@ def register_agent_tools(
         """Create a persistent Agent task and return its canonical context.
 
         The task begins in DRAFT. The host should use agent_plan_set next.
-        operation_id is the idempotency key for transport retries.
+        completion_criteria must describe evidence observable before task
+        completion; criteria that depend on the task reaching its own terminal
+        state are rejected to prevent a completion-gate cycle. operation_id is
+        the idempotency key for transport retries.
         """
         try:
             return _ok(

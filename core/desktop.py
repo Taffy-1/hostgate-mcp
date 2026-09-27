@@ -6,22 +6,41 @@ import hashlib
 import json
 import math
 import threading
-import time
-from typing import Any
+from typing import Any, Callable
 
 import mss
 from PIL import Image as PILImage
 import pyautogui
-import pyperclip
 
 from core.audit import (
     MutationAuditLogger,
     create_default_mutation_audit_logger,
 )
+from core.focused_text import (
+    FocusedTextError,
+    FocusedValueBackend,
+    PywinautoFocusedValueBackend,
+)
+from core.keyboard_input import (
+    KeyboardBackend,
+    create_keyboard_backend,
+)
 
 
 class DesktopSafetyError(RuntimeError):
     pass
+
+
+def _win32_foreground_hwnd() -> int:
+    try:
+        import ctypes
+
+        hwnd = ctypes.windll.user32.GetForegroundWindow()
+    except Exception as exc:
+        raise DesktopSafetyError(
+            f"Unable to read the foreground window: {exc}"
+        ) from exc
+    return int(hwnd or 0)
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,8 +81,18 @@ class DesktopService:
     def __init__(
         self,
         audit: MutationAuditLogger | None = None,
+        keyboard_backend: KeyboardBackend | None = None,
+        focused_value_backend: FocusedValueBackend | None = None,
+        foreground_hwnd_getter: Callable[[], int] | None = None,
     ) -> None:
         self.audit = audit or create_default_mutation_audit_logger()
+        self.keyboard_backend = keyboard_backend or create_keyboard_backend()
+        self.focused_value_backend = (
+            focused_value_backend or PywinautoFocusedValueBackend()
+        )
+        self.foreground_hwnd_getter = (
+            foreground_hwnd_getter or _win32_foreground_hwnd
+        )
         self._lock = threading.RLock()
         self._stopped = False
         self._stop_reason: str | None = None
@@ -126,6 +155,10 @@ class DesktopService:
             "stop_reason": self._stop_reason,
             "cursor": self.cursor_position(),
             "pyautogui_failsafe": bool(pyautogui.FAILSAFE),
+            "keyboard_backend": self.keyboard_backend.name,
+            "keyboard_backend_diagnostic": self.keyboard_backend.diagnostic,
+            "focused_value_backend": self.focused_value_backend.name,
+            "focused_value_backend_diagnostic": self.focused_value_backend.diagnostic,
         }
 
     def capture(
@@ -201,6 +234,9 @@ class DesktopService:
         keys: str = "",
         duration_ms: int = 0,
         interval_ms: int = 0,
+        expected_foreground_hwnd: int = 0,
+        expected_focused_automation_id: str = "",
+        expected_focused_class_name: str = "",
     ) -> dict[str, Any]:
         action = action.strip().lower()
         allowed = {
@@ -214,6 +250,7 @@ class DesktopService:
             "drag",
             "scroll",
             "type",
+            "set_value",
             "key",
             "hotkey",
             "stop",
@@ -240,6 +277,9 @@ class DesktopService:
             keys=keys,
             duration_ms=duration_ms,
             interval_ms=interval_ms,
+            expected_foreground_hwnd=expected_foreground_hwnd,
+            expected_focused_automation_id=expected_focused_automation_id,
+            expected_focused_class_name=expected_focused_class_name,
         )
         event_id = self.audit.new_event_id()
         operation = f"desktop_control:{action}"
@@ -268,6 +308,9 @@ class DesktopService:
                     keys=keys,
                     duration_ms=duration_ms,
                     interval_ms=interval_ms,
+                    expected_foreground_hwnd=expected_foreground_hwnd,
+                    expected_focused_automation_id=expected_focused_automation_id,
+                    expected_focused_class_name=expected_focused_class_name,
                 )
 
             self.audit.record_success(
@@ -317,6 +360,9 @@ class DesktopService:
         keys: str,
         duration_ms: int,
         interval_ms: int,
+        expected_foreground_hwnd: int,
+        expected_focused_automation_id: str,
+        expected_focused_class_name: str,
     ) -> dict[str, Any]:
         if action == "stop":
             self._stopped = True
@@ -340,6 +386,12 @@ class DesktopService:
             raise DesktopSafetyError(
                 self._stop_reason or "Desktop input is stopped."
             )
+
+        preconditions = self._verify_input_preconditions(
+            expected_foreground_hwnd=expected_foreground_hwnd,
+            expected_focused_automation_id=expected_focused_automation_id,
+            expected_focused_class_name=expected_focused_class_name,
+        )
 
         duration = max(0, min(int(duration_ms), 10_000)) / 1000
         interval = max(0, min(int(interval_ms), 1000)) / 1000
@@ -429,18 +481,103 @@ class DesktopService:
                 raise ValueError("scroll requires non-zero amount.")
             pyautogui.scroll(amount)
 
-        elif action == "type":
+        keyboard_dispatch: dict[str, Any] | None = None
+
+        if action in {"type", "set_value"}:
             if not isinstance(text, str):
                 raise TypeError("text must be a string.")
             if len(text) > 10_000:
                 raise ValueError("text exceeds 10000 characters.")
-            self._paste_text(text, interval=interval)
+
+            focused_result: dict[str, Any]
+            try:
+                focused_result = self.focused_value_backend.set_value(
+                    text,
+                    require_empty=(action == "type"),
+                )
+            except FocusedTextError as exc:
+                if action == "set_value":
+                    raise
+                focused_result = {
+                    "applied": False,
+                    "verified": False,
+                    "backend": self.focused_value_backend.name,
+                    "reason": "focused_value_error",
+                    "error_code": type(exc).__name__,
+                }
+
+            if focused_result.get("applied"):
+                keyboard_dispatch = {
+                    "dispatch_status": "applied",
+                    "verified": bool(
+                        focused_result.get("verified")
+                    ),
+                    "text_backend": focused_result.get(
+                        "backend",
+                        self.focused_value_backend.name,
+                    ),
+                    "events_submitted": 0,
+                    "previous_length": focused_result.get(
+                        "previous_length"
+                    ),
+                    "new_length": focused_result.get(
+                        "new_length"
+                    ),
+                    "focused_control": focused_result.get(
+                        "control"
+                    ),
+                }
+            elif action == "set_value":
+                reason = str(
+                    focused_result.get("reason")
+                    or "focused_value_unavailable"
+                )
+                raise ValueError(
+                    "Focused control cannot be set through UIA "
+                    f"ValuePattern: {reason}."
+                )
+            else:
+                sent = self.keyboard_backend.type_text(
+                    text,
+                    interval=interval,
+                )
+                keyboard_dispatch = {
+                    "dispatch_status": "dispatched",
+                    "verified": False,
+                    "keyboard_backend": self.keyboard_backend.name,
+                    "text_backend": self.keyboard_backend.name,
+                    "events_submitted": sent,
+                    "focused_value_reason": focused_result.get(
+                        "reason"
+                    ),
+                }
+                if focused_result.get("error_code"):
+                    keyboard_dispatch[
+                        "focused_value_error_code"
+                    ] = focused_result["error_code"]
 
         elif action == "key":
             key = keys.strip().lower()
             if not key:
                 raise ValueError("key requires keys.")
-            pyautogui.press(key)
+            parts = [
+                item.strip()
+                for item in key.split("+")
+                if item.strip()
+            ]
+            if len(parts) >= 2:
+                raise ValueError(
+                    "key accepts exactly one key; use action='hotkey' "
+                    "with '+'-separated keys for combinations, for example "
+                    "keys='ctrl+t'."
+                )
+            sent = self.keyboard_backend.press_key(key)
+            keyboard_dispatch = {
+                "dispatch_status": "dispatched",
+                "verified": False,
+                "keyboard_backend": self.keyboard_backend.name,
+                "events_submitted": sent,
+            }
 
         elif action == "hotkey":
             parts = [
@@ -452,10 +589,16 @@ class DesktopService:
                 raise ValueError(
                     "hotkey requires 2..5 '+'-separated keys."
                 )
-            pyautogui.hotkey(*parts)
+            sent = self.keyboard_backend.hotkey(parts)
+            keyboard_dispatch = {
+                "dispatch_status": "dispatched",
+                "verified": False,
+                "keyboard_backend": self.keyboard_backend.name,
+                "events_submitted": sent,
+            }
 
         cursor = self.cursor_position()
-        return {
+        result: dict[str, Any] = {
             "ok": True,
             "action": action,
             "cursor": {
@@ -464,6 +607,104 @@ class DesktopService:
             },
             "stopped": self._stopped,
         }
+        if keyboard_dispatch is not None:
+            result.update(keyboard_dispatch)
+        if preconditions:
+            result["preconditions"] = preconditions
+        return result
+
+    def _verify_input_preconditions(
+        self,
+        *,
+        expected_foreground_hwnd: int,
+        expected_focused_automation_id: str,
+        expected_focused_class_name: str,
+    ) -> dict[str, Any]:
+        verified: dict[str, Any] = {}
+
+        if isinstance(expected_foreground_hwnd, bool):
+            raise TypeError(
+                "expected_foreground_hwnd must be an integer."
+            )
+        expected_hwnd = int(expected_foreground_hwnd)
+        if expected_hwnd < 0:
+            raise ValueError(
+                "expected_foreground_hwnd must be >= 0."
+            )
+        if expected_hwnd:
+            actual_hwnd = int(self.foreground_hwnd_getter() or 0)
+            if actual_hwnd != expected_hwnd:
+                raise DesktopSafetyError(
+                    "Foreground window precondition failed: "
+                    f"expected hwnd {expected_hwnd}, "
+                    f"actual {actual_hwnd or 'none'}."
+                )
+            verified["foreground_hwnd"] = actual_hwnd
+
+        if not isinstance(expected_focused_automation_id, str):
+            raise TypeError(
+                "expected_focused_automation_id must be a string."
+            )
+        if not isinstance(expected_focused_class_name, str):
+            raise TypeError(
+                "expected_focused_class_name must be a string."
+            )
+
+        automation_id = expected_focused_automation_id.strip()
+        class_name = expected_focused_class_name.strip()
+        if automation_id or class_name:
+            try:
+                focused = self.focused_value_backend.focused_control()
+            except FocusedTextError as exc:
+                raise DesktopSafetyError(
+                    "Focused control precondition could not be verified: "
+                    f"{exc}"
+                ) from exc
+
+            control = focused.get("control")
+            if (
+                not focused.get("available")
+                or not isinstance(control, dict)
+            ):
+                reason = str(
+                    focused.get("reason")
+                    or "focused_control_unavailable"
+                )
+                raise DesktopSafetyError(
+                    "Focused control precondition failed: "
+                    f"{reason}."
+                )
+
+            actual_automation_id = str(
+                control.get("automation_id") or ""
+            )
+            actual_class_name = str(
+                control.get("class_name") or ""
+            )
+            if (
+                automation_id
+                and actual_automation_id != automation_id
+            ):
+                raise DesktopSafetyError(
+                    "Focused control precondition failed: "
+                    "automation_id mismatch; "
+                    f"expected {automation_id!r}, "
+                    f"actual {actual_automation_id!r}."
+                )
+            if (
+                class_name
+                and actual_class_name.casefold()
+                != class_name.casefold()
+            ):
+                raise DesktopSafetyError(
+                    "Focused control precondition failed: "
+                    "class_name mismatch; "
+                    f"expected {class_name!r}, "
+                    f"actual {actual_class_name!r}."
+                )
+            verified["focused_control"] = control
+
+        return verified
 
     @staticmethod
     def _require_target(
@@ -544,33 +785,6 @@ class DesktopService:
             geometry.left + local_x,
             geometry.top + local_y,
         )
-
-    @staticmethod
-    def _paste_text(
-        text: str,
-        *,
-        interval: float,
-    ) -> None:
-        if not text:
-            return
-
-        old_clipboard: str | None
-        try:
-            old_clipboard = pyperclip.paste()
-        except Exception:
-            old_clipboard = None
-
-        try:
-            pyperclip.copy(text)
-            pyautogui.hotkey("ctrl", "v")
-            if interval:
-                time.sleep(interval)
-        finally:
-            if old_clipboard is not None:
-                try:
-                    pyperclip.copy(old_clipboard)
-                except Exception:
-                    pass
 
     @staticmethod
     def _request_hash(**values: Any) -> str:

@@ -88,9 +88,21 @@ def test_desktop_control_forwards_keyboard_actions() -> None:
     mcp.tools["desktop_control"](
         action="hotkey",
         keys="ctrl+shift+p",
+        expected_foreground_hwnd=12345,
+        expected_focused_automation_id="view_1021",
+        expected_focused_class_name="OmniboxViewViews",
     )
     assert service.calls[-1]["action"] == "hotkey"
     assert service.calls[-1]["keys"] == "ctrl+shift+p"
+    assert service.calls[-1]["expected_foreground_hwnd"] == 12345
+    assert (
+        service.calls[-1]["expected_focused_automation_id"]
+        == "view_1021"
+    )
+    assert (
+        service.calls[-1]["expected_focused_class_name"]
+        == "OmniboxViewViews"
+    )
 
     mcp.tools["desktop_control"](
         action="type",

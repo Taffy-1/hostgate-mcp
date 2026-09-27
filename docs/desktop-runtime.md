@@ -126,19 +126,18 @@ desktop_screenshot 建议默认 max_dimension=1280。模型需要点击截图中
 
 窗口激活和窗口几何修改都属于桌面状态变更，使用 `DESKTOP_INPUT` 注解并写入统一 mutation audit。Win32 常规 `SetForegroundWindow` 被前台锁拒绝时，会使用受限的 `AttachThreadInput` 回退，然后再次验证实际前台 HWND。推荐 Agent 先用 `desktop_windows` 获取 HWND，再用 HWND 激活或设置 bounds，避免依赖容易变化的标题文本。
 
-## 6. 下一阶段：Windows UIA
+## 6. Windows UIA（已落地）
 
-建议在已落地的窗口管理层之上新增独立 `desktop_ui` 模块，不与截图函数耦合：
+当前开发树新增独立 `core/desktop_ui.py` 与 `tools/desktop_ui.py`，不与截图或鼠标输入函数耦合：
 
-- `desktop_ui_tree(hwnd, max_depth, max_nodes)`
-- `desktop_find_controls(hwnd, name/type/automation_id)`
-- `desktop_invoke_control(...)`
-- `desktop_set_value(...)`
+- `desktop_ui_tree(hwnd, max_depth=4, max_nodes=300)`：返回指定顶层窗口的有界 UIA 控件树，节点带稳定遍历 path、深度、name/control type/automation id、可见/启用状态和可用矩形；`max_depth` 限制为 0..10，`max_nodes` 限制为 1..1000。
+- `desktop_find_controls(hwnd, name, control_type, automation_id, match, max_depth, max_results)`：至少需要一个 selector；name 支持 exact/contains，control type 与 automation id 使用 case-insensitive exact match，结果数硬限制为 1..200。
+- `desktop_invoke_control(...)`：只在 selector 唯一命中时调用 UIA Invoke pattern；零命中或多命中均拒绝执行。
+- `desktop_set_value(...)`：只在 selector 唯一命中时调用 UIA Value.SetValue；value 最长 10000 字符。
 
-实现优先考虑 pywinauto 的 UIA backend。调用策略：
-1. 优先 UIA Invoke/Value/Selection 等 pattern。
-2. UIA 不可用时再回退截图 grounding + 鼠标。
-3. Electron/Canvas/游戏等 UIA 信息贫乏的界面进入 vision fallback。
+两个 UIA mutation Tool 都使用 `DESKTOP_INPUT` 注解并写入统一 mutation audit。请求内容通过 hash 进入审计，Value 文本不作为 audit 明文保存。UIA Tool 自身不做隐式像素 fallback：当目标应用 UIA 信息不足时，Agent 应显式切换到 screenshot grounding + `desktop_control`，从而保留可审计的动作边界。
+
+后端采用 lazy-loaded pywinauto adapter：模块只在首次 UIA 调用时初始化，但 `pywinauto` 现在已进入基础依赖并由 `uv.lock` 固定版本，因此标准部署不再需要额外安装。若运行环境被手工裁剪导致依赖缺失，仍会返回明确的 `DesktopUIBackendUnavailable`。
 
 ## 7. 下一阶段：Screen Parser
 
@@ -158,27 +157,28 @@ desktop_screenshot
 
 推荐单步协议：
 
-1. desktop_monitors
-2. desktop_screenshot
-3. 模型分析当前画面
-4. 选择一个 bounded action
-5. 执行动作
-6. 等待 100~500 ms（按应用类型）
-7. desktop_screenshot
-8. 比较结果并决定下一步
+1. desktop_monitors / desktop_windows
+2. 优先 desktop_ui_tree / desktop_find_controls
+3. UIA 可唯一定位时使用 desktop_invoke_control / desktop_set_value
+4. UIA 信息不足时 desktop_screenshot
+5. 模型分析当前画面并选择一个 bounded desktop_control action
+6. 动作后重新观察 UIA 或 screenshot
+7. 比较结果并决定下一步
 
 后续可增加 unchanged-screen hash、局部区域截图、active-window-only capture 来进一步减少延迟和 token 消耗。
 
 ## 9. 依赖
 
-当前新增：
+基础 Desktop Runtime 已新增：
 - mss
 - pyautogui
 - pyperclip
+- pywinauto
 
-这些依赖已进入 pyproject.toml / uv.lock。UIA 与 OmniParser 依赖暂不进入基础安装，待对应模块落地后再做 optional dependency group。
+普通按键和快捷键优先使用 Windows 原生 `SendInput`（`ctypes`）。`desktop_control(action="type")` 保留插入语义：若当前 focused UIA Value 为空，则直接使用 ValuePattern.SetValue 并读后验证；若当前 Value 非空或控件不支持 ValuePattern，则退回键盘事件派发并保持 `verified=false`。`desktop_control(action="set_value")` 明确表示整值替换，只使用 focused UIA ValuePattern，并要求读后验证成功。这样不会把“API 已接收事件”误报为“目标应用已处理文本”。
 
+这些依赖已进入 pyproject.toml / uv.lock。UIA adapter 仍采用 lazy 初始化，但 `pywinauto` 已是标准安装的一部分。OmniParser/OCR/GPU 模型继续保留为后续 optional backend。
 
 ## 10. 当前暴露状态
 
-截至当前开发树，桌面能力共注册 9 个 Tool：6 个只读工具（4 个截图/状态观察工具 + `desktop_windows` + `desktop_foreground_window`）和 3 个非只读工具（`desktop_control` + `desktop_activate_window` + `desktop_set_window_bounds`）。`desktop_control` 直接复用 `core/desktop.py` 的输入执行、坐标映射、stop/clear_stop、PyAutoGUI failsafe 与 mutation audit；窗口管理使用 `core/windowing.py` 的 Win32 枚举、前台验证、受限焦点切换以及经验证的 `SetWindowPos` 几何修改。所有桌面变更 Tool 使用 non-read-only / non-idempotent 注解并写入 mutation audit。
+截至当前开发树，桌面能力共注册 13 个 Tool：8 个只读工具（4 个截图/状态观察工具 + `desktop_windows` + `desktop_foreground_window` + `desktop_ui_tree` + `desktop_find_controls`）和 5 个非只读工具（`desktop_control` + `desktop_activate_window` + `desktop_set_window_bounds` + `desktop_invoke_control` + `desktop_set_value`）。窗口管理继续使用 Win32 `ctypes`；UIA 层使用独立 lazy backend；像素输入与 UIA pattern 不在同一个 Tool 内自动互相降级。所有桌面变更 Tool 使用 non-read-only / non-idempotent 注解并写入 mutation audit。

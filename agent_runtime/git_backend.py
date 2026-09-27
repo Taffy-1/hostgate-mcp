@@ -316,14 +316,22 @@ class ControlledGitBackend:
         *,
         source_root: str | Path,
         workspace_path: str | Path,
+        force: bool = False,
     ) -> None:
+        if not isinstance(force, bool):
+            raise AgentRuntimeValidationError("force must be a boolean.")
         source = self._require_directory(source_root)
         target = Path(workspace_path).expanduser().absolute()
         self.require_safe_repository(source)
+        args = (
+            ("worktree", "remove", "--force", str(target))
+            if force
+            else ("worktree", "remove", str(target))
+        )
         self._run_checked(
             "worktree_remove",
             source,
-            ("worktree", "remove", str(target)),
+            args,
             git_optional_locks=False,
         )
 
